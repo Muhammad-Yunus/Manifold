@@ -1,0 +1,8 @@
+{
+  "name": "Manifold — Unified Streaming Studio",
+  "description": "Microsoft Fluent 2 visual streaming pipeline studio for designing, monitoring, and managing real-time Kafka, RabbitMQ, Spark Structured Streaming, PostgreSQL, and Elasticsearch data flows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

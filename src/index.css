@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: "Segoe UI", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    --surface-canvas: #FAFAFA;
+    --surface-mica: #F5F3FA;
+    --surface-panel: #FFFFFF;
+    --border-neutral: #E0E0E0;
+    --border-subtle: #EAE8F0;
+    --accent-purple: #6B4CE6;
+    --accent-purple-hover: #5B3CD4;
+    --accent-purple-soft: #EDE9FE;
+    --text-primary: #1F1F1F;
+    --text-secondary: #5C5C5C;
+    --text-muted: #767676;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-sans);
+    color: var(--text-primary);
+    background-color: var(--surface-canvas);
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.canvas-dot-grid {
+  background-color: #FAFAFA;
+  background-image: radial-gradient(#DCD9E6 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes flowDash {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.animate-flow-dash {
+  stroke-dasharray: 6 6;
+  animation: flowDash 0.9s linear infinite;
+}
+
+/* Subtle Fluent-style thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D4D0DE;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #B8B1C8;
+}
