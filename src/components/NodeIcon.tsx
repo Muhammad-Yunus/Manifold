@@ -3,11 +3,23 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeftRight,
+  ArrowRightLeft,
+  Boxes,
+  Braces,
   Clock,
+  Code2,
+  EyeOff,
+  Filter,
+  Fingerprint,
+  Gauge,
+  Globe,
+  Layers,
   Radio,
   Search,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
+  Timer,
 } from 'lucide-react';
 import type { NodeKind, StackTechnology } from '../types/pipeline';
 
@@ -42,22 +54,16 @@ export const RabbitMqLogoSvg: React.FC<{ size?: number }> = ({ size = 18 }) => (
   </svg>
 );
 
-export const SparkLogoSvg: React.FC<{ size?: number; withSqlAccent?: boolean }> = ({
-  size = 18,
-  withSqlAccent = false,
-}) => (
+export const SparkLogoSvg: React.FC<{ size?: number }> = ({ size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <path
-      d="M15.2 2.4L12.6 8.3L18.5 7.4L13.7 12.1L19.4 15.1L12.9 15.6L11.6 21.6L8.9 15.7L3 16.5L7.9 11.9L2.5 8.6L8.9 8.2L15.2 2.4Z"
-      fill="#E25A1C"
+      d="M14.03 3.85L14.91 9.56L20.38 11.41L15.22 14.01L15.15 19.79L11.08 15.69L5.57 17.40L8.21 12.27L4.88 7.55L10.58 8.48Z"
+      stroke="#E25A1C"
+      strokeWidth="2.7"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+      fill="none"
     />
-    <circle cx="11.1" cy="12" r="1.7" fill="#FFF7ED" />
-    {withSqlAccent && (
-      <rect x="13.5" y="15.5" width="8.5" height="6" rx="1.5" fill="#2563EB" />
-    )}
-    {withSqlAccent && (
-      <path d="M15.5 18.5H20" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" />
-    )}
   </svg>
 );
 
@@ -134,18 +140,23 @@ export const NodeIcon: React.FC<NodeIconProps> = ({
     switch (kind) {
       case 'kafka-consumer':
       case 'kafka-producer':
+      case 'kafka-connect-cdc':
         return <KafkaLogoSvg size={brandLogoSize} />;
       case 'rabbitmq-ingest':
       case 'rabbitmq-publish':
+      case 'rabbitmq-dlx-router':
         return <RabbitMqLogoSvg size={brandLogoSize} />;
       case 'spark-streaming':
-        return <SparkLogoSvg size={brandLogoSize} />;
       case 'pyspark-sql':
-        return <SparkLogoSvg size={brandLogoSize} withSqlAccent />;
+      case 'spark-ml-scoring':
+      case 'spark-dedup':
+        return <SparkLogoSvg size={brandLogoSize} />;
       case 'postgres-upsert':
       case 'postgres-cdc':
+      case 'postgres-lookup':
         return <PostgresLogoSvg size={brandLogoSize} />;
       case 'elasticsearch-bulk':
+      case 'elasticsearch-percolator':
         return <ElasticsearchLogoSvg size={brandLogoSize} />;
       default:
         return null;
@@ -216,6 +227,90 @@ export const NodeIcon: React.FC<NodeIconProps> = ({
           tileBg: 'bg-[#D97706]',
           tileText: 'text-white',
           plainColor: 'text-[#D97706]',
+        };
+      case 'stream-filter':
+        return {
+          icon: <Filter size={size} strokeWidth={2} />,
+          tileBg: 'bg-[#7C3AED]',
+          tileText: 'text-white',
+          plainColor: 'text-[#7C3AED]',
+        };
+      case 'pii-masker':
+        return {
+          icon: <EyeOff size={size} strokeWidth={2} />,
+          tileBg: 'bg-[#0F766E]',
+          tileText: 'text-white',
+          plainColor: 'text-[#0F766E]',
+        };
+      case 'latency-slo-probe':
+        return {
+          icon: <Gauge size={size} strokeWidth={2} />,
+          tileBg: 'bg-[#2563EB]',
+          tileText: 'text-white',
+          plainColor: 'text-[#2563EB]',
+        };
+      case 'custom-function':
+        return {
+          icon: <Code2 size={size} strokeWidth={2.1} />,
+          tileBg: 'bg-[#D97706]',
+          tileText: 'text-white',
+          plainColor: 'text-[#D97706]',
+        };
+      case 'backpressure-buffer':
+        return {
+          icon: <Layers size={size} strokeWidth={2} />,
+          tileBg: 'bg-[#6B4CE6]',
+          tileText: 'text-white',
+          plainColor: 'text-[#6B4CE6]',
+        };
+      case 'rate-limiter':
+        return {
+          icon: <Timer size={size} strokeWidth={2} />,
+          tileBg: 'bg-[#4F46E5]',
+          tileText: 'text-white',
+          plainColor: 'text-[#4F46E5]',
+        };
+      case 'micro-batch-coalescer':
+        return {
+          icon: <Boxes size={size} strokeWidth={2} />,
+          tileBg: 'bg-[#2563EB]',
+          tileText: 'text-white',
+          plainColor: 'text-[#2563EB]',
+        };
+      case 'circuit-breaker':
+        return {
+          icon: <ShieldAlert size={size} strokeWidth={2} />,
+          tileBg: 'bg-[#E11D48]',
+          tileText: 'text-white',
+          plainColor: 'text-[#E11D48]',
+        };
+      case 'cdc-transform-mapper':
+        return {
+          icon: <ArrowRightLeft size={size} strokeWidth={2} />,
+          tileBg: 'bg-[#0D9488]',
+          tileText: 'text-white',
+          plainColor: 'text-[#0D9488]',
+        };
+      case 'json-unnester':
+        return {
+          icon: <Braces size={size} strokeWidth={2} />,
+          tileBg: 'bg-[#059669]',
+          tileText: 'text-white',
+          plainColor: 'text-[#059669]',
+        };
+      case 'idempotent-checkpoint':
+        return {
+          icon: <Fingerprint size={size} strokeWidth={2} />,
+          tileBg: 'bg-[#4338CA]',
+          tileText: 'text-white',
+          plainColor: 'text-[#4338CA]',
+        };
+      case 'webhook-http-sink':
+        return {
+          icon: <Globe size={size} strokeWidth={2} />,
+          tileBg: 'bg-[#0284C7]',
+          tileText: 'text-white',
+          plainColor: 'text-[#0284C7]',
         };
       default:
         return {

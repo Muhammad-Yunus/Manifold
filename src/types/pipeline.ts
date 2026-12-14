@@ -1,6 +1,8 @@
 export type NodeCategory =
   | 'brokers'
   | 'compute'
+  | 'resilience'
+  | 'etl'
   | 'storage'
   | 'observability';
 
@@ -9,17 +11,35 @@ export type NodeKind =
   | 'rabbitmq-ingest'
   | 'kafka-producer'
   | 'rabbitmq-publish'
+  | 'kafka-connect-cdc'
+  | 'rabbitmq-dlx-router'
+  | 'custom-function'
   | 'spark-streaming'
   | 'window-watermark'
   | 'pyspark-sql'
+  | 'spark-ml-scoring'
+  | 'spark-dedup'
   | 'stream-router'
+  | 'stream-filter'
+  | 'pii-masker'
   | 'schema-validator'
+  | 'backpressure-buffer'
+  | 'rate-limiter'
+  | 'micro-batch-coalescer'
+  | 'circuit-breaker'
+  | 'cdc-transform-mapper'
+  | 'json-unnester'
+  | 'idempotent-checkpoint'
   | 'postgres-upsert'
   | 'elasticsearch-bulk'
   | 'postgres-cdc'
+  | 'postgres-lookup'
+  | 'elasticsearch-percolator'
+  | 'webhook-http-sink'
   | 'config-source'
   | 'dlq'
-  | 'live-tap';
+  | 'live-tap'
+  | 'latency-slo-probe';
 
 export type StreamDataType =
   | 'RAW_EVENTS'
@@ -136,7 +156,12 @@ export interface PipelineGraph {
 
 export type PipelineEnvironment = 'Production' | 'Staging' | 'Development';
 
-export type PipelineTemplateId = 'blank' | 'ecom-flow' | 'fraud-scoring' | 'cdc-sync';
+export type PipelineTemplateId =
+  | 'blank'
+  | 'ecom-flow'
+  | 'fraud-scoring'
+  | 'cdc-sync'
+  | 'db-sync';
 
 export interface PipelineSummary {
   id: string;

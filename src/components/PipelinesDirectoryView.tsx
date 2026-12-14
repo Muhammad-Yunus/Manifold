@@ -59,6 +59,11 @@ const TEMPLATE_OPTIONS: {
     label: 'PostgreSQL CDC Mirror (PG WAL → PySpark SQL → ES + RabbitMQ)',
     description: 'Change data capture projection into search and queue consumers.',
   },
+  {
+    id: 'db-sync',
+    label: 'DB-to-DB Sync via Kafka + Backpressure (CDC → Function → Buffer → PG)',
+    description: 'High-pressure CDC replication paced safely into target PostgreSQL.',
+  },
 ];
 
 const ENV_ORDER: string[] = ['Production', 'Staging', 'Development'];

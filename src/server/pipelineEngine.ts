@@ -100,6 +100,7 @@ const SINK_NODE_KINDS = new Set([
   'elasticsearch-bulk',
   'kafka-producer',
   'rabbitmq-publish',
+  'webhook-http-sink',
 ]);
 
 function isDataSourceNode(node: PipelineNode): boolean {
@@ -107,7 +108,8 @@ function isDataSourceNode(node: PipelineNode): boolean {
     node.inputs.length === 0 &&
     (node.kind === 'kafka-consumer' ||
       node.kind === 'rabbitmq-ingest' ||
-      node.kind === 'postgres-cdc')
+      node.kind === 'postgres-cdc' ||
+      node.kind === 'kafka-connect-cdc')
   );
 }
 
@@ -173,10 +175,25 @@ function traverseDataPath(
     } else if (SINK_NODE_KINDS.has(curr.kind)) {
       sinkNodes.push(curr);
     } else if (
+      curr.kind === 'custom-function' ||
       curr.kind === 'stream-router' ||
       curr.kind === 'spark-streaming' ||
       curr.kind === 'pyspark-sql' ||
-      curr.kind === 'window-watermark'
+      curr.kind === 'window-watermark' ||
+      curr.kind === 'spark-ml-scoring' ||
+      curr.kind === 'spark-dedup' ||
+      curr.kind === 'stream-filter' ||
+      curr.kind === 'pii-masker' ||
+      curr.kind === 'backpressure-buffer' ||
+      curr.kind === 'rate-limiter' ||
+      curr.kind === 'micro-batch-coalescer' ||
+      curr.kind === 'circuit-breaker' ||
+      curr.kind === 'cdc-transform-mapper' ||
+      curr.kind === 'json-unnester' ||
+      curr.kind === 'idempotent-checkpoint' ||
+      curr.kind === 'postgres-lookup' ||
+      curr.kind === 'elasticsearch-percolator' ||
+      curr.kind === 'rabbitmq-dlx-router'
     ) {
       computeNodes.push(curr);
     }
@@ -504,9 +521,24 @@ export function enrichGraphWithRealState(
       statusLabel = totalDlq > 0 ? 'Contract Enforced' : 'Schema Clean';
       statusTone = 'green';
     } else if (
+      node.kind === 'custom-function' ||
       node.kind === 'spark-streaming' ||
       node.kind === 'pyspark-sql' ||
-      node.kind === 'window-watermark'
+      node.kind === 'window-watermark' ||
+      node.kind === 'spark-ml-scoring' ||
+      node.kind === 'spark-dedup' ||
+      node.kind === 'stream-filter' ||
+      node.kind === 'pii-masker' ||
+      node.kind === 'backpressure-buffer' ||
+      node.kind === 'rate-limiter' ||
+      node.kind === 'micro-batch-coalescer' ||
+      node.kind === 'circuit-breaker' ||
+      node.kind === 'cdc-transform-mapper' ||
+      node.kind === 'json-unnester' ||
+      node.kind === 'idempotent-checkpoint' ||
+      node.kind === 'postgres-lookup' ||
+      node.kind === 'elasticsearch-percolator' ||
+      node.kind === 'rabbitmq-dlx-router'
     ) {
       nextMetrics.primaryRateValue = totalRecords;
       nextMetrics.primaryRateLabel = `${totalRecords} records`;
@@ -539,9 +571,10 @@ export function enrichGraphWithRealState(
       nextMetrics.errorCountPerSec = totalDlq;
       statusLabel = totalDlq > 0 ? 'Quarantine Active' : 'Queue Clear';
       statusTone = totalDlq > 0 ? 'red' : 'green';
-    } else if (node.kind === 'live-tap') {
+    } else if (node.kind === 'live-tap' || node.kind === 'latency-slo-probe') {
       nextMetrics.primaryRateValue = totalRecords;
-      nextMetrics.primaryRateLabel = `${totalRecords} sampled`;
+      nextMetrics.primaryRateLabel =
+        node.kind === 'latency-slo-probe' ? `${totalRecords} probed` : `${totalRecords} sampled`;
     }
 
     return {

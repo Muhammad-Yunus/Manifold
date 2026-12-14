@@ -1,14 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
+  BarChart2,
   ChevronLeft,
   ChevronRight,
-  Database,
   FolderKanban,
   GitFork,
   HelpCircle,
   LayoutGrid,
   Plug,
   Search,
+  Settings,
   ShieldCheck,
 } from 'lucide-react';
 import { PALETTE_GROUPS } from '../data/initialPipeline';
@@ -29,9 +30,9 @@ const RAIL_ITEMS = [
   { id: 'pipelines', label: 'Pipelines Directory (By Environment)', icon: FolderKanban },
   { id: 'studio', label: 'Pipeline Studio Canvas', icon: LayoutGrid },
   { id: 'connections', label: 'Stack Connections (Kafka / RMQ / Spark / ES / PG)', icon: Plug },
-  { id: 'schemas', label: 'Schema Contracts', icon: GitFork },
-  { id: 'storage', label: 'Platform Database Status', icon: Database },
-  { id: 'governance', label: 'Users, Roles & Audit', icon: ShieldCheck },
+  { id: 'schemas', label: 'Schema Registry', icon: GitFork },
+  { id: 'metrics', label: 'Metrics & Telemetry', icon: BarChart2 },
+  { id: 'governance', label: 'RBAC & Audit', icon: ShieldCheck },
 ];
 
 export const LeftRailAndPalette: React.FC<LeftRailAndPaletteProps> = ({
@@ -101,22 +102,47 @@ export const LeftRailAndPalette: React.FC<LeftRailAndPaletteProps> = ({
         <div className="flex flex-col items-center gap-1.5">
           <button
             type="button"
-            title="Shortcuts & Help"
-            aria-label="Help"
-            onClick={() => onSelectNavRail('help')}
-            className="flex h-9 w-9 items-center justify-center rounded-[4px] text-[#5C5C5C] transition-colors hover:bg-[#ECE8F6] hover:text-[#1F1F1F] cursor-pointer"
+            title="Studio & Platform DB Settings"
+            aria-label="Settings"
+            onClick={() => onSelectNavRail('settings')}
+            className={`relative flex h-9 w-9 items-center justify-center rounded-[4px] transition-colors cursor-pointer ${
+              activeNavRail === 'settings'
+                ? 'bg-[#E7E0FA] text-[#6B4CE6]'
+                : 'text-[#5C5C5C] hover:bg-[#ECE8F6] hover:text-[#1F1F1F]'
+            }`}
           >
-            <HelpCircle size={17} strokeWidth={1.8} />
+            {activeNavRail === 'settings' && (
+              <span
+                aria-hidden="true"
+                className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#6B4CE6]"
+              />
+            )}
+            <Settings size={17} strokeWidth={activeNavRail === 'settings' ? 2.2 : 1.8} />
           </button>
           <button
             type="button"
-            title={isPaletteOpen ? 'Collapse Component Palette' : 'Expand Component Palette'}
-            aria-label={isPaletteOpen ? 'Collapse Component Palette' : 'Expand Component Palette'}
-            onClick={onTogglePalette}
-            className="flex h-9 w-9 items-center justify-center rounded-[4px] text-[#5C5C5C] transition-colors hover:bg-[#ECE8F6] hover:text-[#1F1F1F] cursor-pointer"
+            title="Shortcuts & Help"
+            aria-label="Help"
+            onClick={() => onSelectNavRail('help')}
+            className={`relative flex h-9 w-9 items-center justify-center rounded-[4px] transition-colors cursor-pointer ${
+              activeNavRail === 'help'
+                ? 'bg-[#E7E0FA] text-[#6B4CE6]'
+                : 'text-[#5C5C5C] hover:bg-[#ECE8F6] hover:text-[#1F1F1F]'
+            }`}
           >
-            {isPaletteOpen ? <ChevronLeft size={17} /> : <ChevronRight size={17} />}
+            <HelpCircle size={17} strokeWidth={1.8} />
           </button>
+          {showPaletteDrawer && (
+            <button
+              type="button"
+              title={isPaletteOpen ? 'Collapse Component Palette' : 'Expand Component Palette'}
+              aria-label={isPaletteOpen ? 'Collapse Component Palette' : 'Expand Component Palette'}
+              onClick={onTogglePalette}
+              className="flex h-9 w-9 items-center justify-center rounded-[4px] text-[#5C5C5C] transition-colors hover:bg-[#ECE8F6] hover:text-[#1F1F1F] cursor-pointer"
+            >
+              {isPaletteOpen ? <ChevronLeft size={17} /> : <ChevronRight size={17} />}
+            </button>
+          )}
         </div>
       </div>
 

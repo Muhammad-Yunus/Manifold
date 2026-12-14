@@ -96,12 +96,90 @@ export const PALETTE_GROUPS: {
         ],
         outputs: [],
       },
+      {
+        kind: 'kafka-connect-cdc',
+        category: 'brokers',
+        label: 'Kafka Connect CDC',
+        badgeText: 'DEBEZIUM SOURCE',
+        accentColor: '#7C3AED',
+        defaultSubtitle: 'dbserver1.public.orders',
+        defaultStatusLabel: 'Connector Ready',
+        defaultStatusTone: 'green',
+        inputs: [],
+        outputs: [
+          { id: 'cdc_events', label: 'cdc_events', direction: 'output', dataType: 'CDC_CHANGELOG' },
+          { id: 'raw_snapshot', label: 'snapshot_raw', direction: 'output', dataType: 'RAW_EVENTS' },
+          { id: 'connect_dlq', label: 'connect_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
+      {
+        kind: 'rabbitmq-dlx-router',
+        category: 'brokers',
+        label: 'RabbitMQ DLX Retry',
+        badgeText: 'RETRY EXCHANGE',
+        accentColor: '#EA580C',
+        defaultSubtitle: 'orders.dlx.retry_5m',
+        defaultStatusLabel: 'Ready',
+        defaultStatusTone: 'amber',
+        inputs: [
+          {
+            id: 'dlq_in',
+            label: 'dlq_in',
+            direction: 'input',
+            dataType: 'DLQ_ERRORS',
+            acceptedTypes: ['DLQ_ERRORS'],
+          },
+        ],
+        outputs: [
+          { id: 'retry_out', label: 'retry_raw', direction: 'output', dataType: 'RAW_EVENTS' },
+          { id: 'exhausted_dlq', label: 'exhausted_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
     ],
   },
   {
     id: 'compute',
-    label: 'COMPUTE & PROCESSING',
+    label: 'COMPUTE & CUSTOM LOGIC',
     items: [
+      {
+        kind: 'custom-function',
+        category: 'compute',
+        label: 'Custom Script / Function',
+        badgeText: 'FUNCTION BRIDGE',
+        accentColor: '#D97706',
+        defaultSubtitle: 'transform_and_bridge',
+        defaultStatusLabel: 'Script Ready',
+        defaultStatusTone: 'amber',
+        inputs: [
+          {
+            id: 'msg_in',
+            label: 'msg_in',
+            direction: 'input',
+            dataType: 'RAW_EVENTS',
+            acceptedTypes: [
+              'RAW_EVENTS',
+              'VALIDATED_RECORDS',
+              'AGGREGATED_METRICS',
+              'CDC_CHANGELOG',
+              'DLQ_ERRORS',
+            ],
+          },
+          {
+            id: 'cfg_in',
+            label: 'cfg_in',
+            direction: 'input',
+            dataType: 'CONFIG_STREAM',
+            acceptedTypes: ['CONFIG_STREAM'],
+          },
+        ],
+        outputs: [
+          { id: 'out_valid', label: 'out_1 (valid)', direction: 'output', dataType: 'VALIDATED_RECORDS' },
+          { id: 'out_raw', label: 'out_2 (raw)', direction: 'output', dataType: 'RAW_EVENTS' },
+          { id: 'out_metrics', label: 'out_3 (agg)', direction: 'output', dataType: 'AGGREGATED_METRICS' },
+          { id: 'out_cdc', label: 'out_4 (cdc)', direction: 'output', dataType: 'CDC_CHANGELOG' },
+          { id: 'out_dlq', label: 'err_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
       {
         kind: 'spark-streaming',
         category: 'compute',
@@ -253,11 +331,307 @@ export const PALETTE_GROUPS: {
           { id: 'rejected_dlq', label: 'rejected_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
         ],
       },
+      {
+        kind: 'spark-ml-scoring',
+        category: 'compute',
+        label: 'Spark MLlib Scoring',
+        badgeText: 'ML INFERENCE',
+        accentColor: '#E25A1C',
+        defaultSubtitle: 'fraud_risk_gbt_v3',
+        defaultStatusLabel: 'Model Loaded',
+        defaultStatusTone: 'blue',
+        inputs: [
+          {
+            id: 'features_in',
+            label: 'features_in',
+            direction: 'input',
+            dataType: 'VALIDATED_RECORDS',
+            acceptedTypes: ['VALIDATED_RECORDS', 'AGGREGATED_METRICS'],
+          },
+          {
+            id: 'model_cfg',
+            label: 'model_cfg',
+            direction: 'input',
+            dataType: 'CONFIG_STREAM',
+            acceptedTypes: ['CONFIG_STREAM'],
+          },
+        ],
+        outputs: [
+          { id: 'scored_out', label: 'scored_records', direction: 'output', dataType: 'VALIDATED_RECORDS' },
+          { id: 'risk_metrics', label: 'risk_metrics', direction: 'output', dataType: 'AGGREGATED_METRICS' },
+          { id: 'high_risk_dlq', label: 'high_risk_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
+      {
+        kind: 'spark-dedup',
+        category: 'compute',
+        label: 'Spark Deduplicator',
+        badgeText: 'WATERMARK DEDUP',
+        accentColor: '#E25A1C',
+        defaultSubtitle: 'dedup_order_id_15m',
+        defaultStatusLabel: 'State Store Ready',
+        defaultStatusTone: 'green',
+        inputs: [
+          {
+            id: 'events_in',
+            label: 'events_in',
+            direction: 'input',
+            dataType: 'RAW_EVENTS',
+            acceptedTypes: ['RAW_EVENTS', 'VALIDATED_RECORDS', 'CDC_CHANGELOG'],
+          },
+        ],
+        outputs: [
+          { id: 'unique_out', label: 'unique_stream', direction: 'output', dataType: 'VALIDATED_RECORDS' },
+          { id: 'dup_dlq', label: 'duplicate_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
+      {
+        kind: 'stream-filter',
+        category: 'compute',
+        label: 'Stream Filter / Split',
+        badgeText: 'PREDICATE SPLIT',
+        accentColor: '#7C3AED',
+        defaultSubtitle: 'amount_gt_zero_filter',
+        defaultStatusLabel: 'Active',
+        defaultStatusTone: 'green',
+        inputs: [
+          {
+            id: 'stream_in',
+            label: 'stream_in',
+            direction: 'input',
+            dataType: 'VALIDATED_RECORDS',
+            acceptedTypes: ['RAW_EVENTS', 'VALIDATED_RECORDS', 'CDC_CHANGELOG'],
+          },
+          {
+            id: 'filter_cfg',
+            label: 'filter_cfg',
+            direction: 'input',
+            dataType: 'CONFIG_STREAM',
+            acceptedTypes: ['CONFIG_STREAM'],
+          },
+        ],
+        outputs: [
+          { id: 'matched_out', label: 'matched_out', direction: 'output', dataType: 'VALIDATED_RECORDS' },
+          { id: 'unmatched_dlq', label: 'dropped_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
+      {
+        kind: 'pii-masker',
+        category: 'compute',
+        label: 'PII Field Masker',
+        badgeText: 'PRIVACY GUARD',
+        accentColor: '#0F766E',
+        defaultSubtitle: 'sha256_customer_pii',
+        defaultStatusLabel: 'Masking Enforced',
+        defaultStatusTone: 'green',
+        inputs: [
+          {
+            id: 'records_in',
+            label: 'records_in',
+            direction: 'input',
+            dataType: 'VALIDATED_RECORDS',
+            acceptedTypes: ['RAW_EVENTS', 'VALIDATED_RECORDS', 'CDC_CHANGELOG'],
+          },
+        ],
+        outputs: [
+          { id: 'masked_out', label: 'masked_out', direction: 'output', dataType: 'VALIDATED_RECORDS' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'resilience',
+    label: 'FLOW CONTROL & BACKPRESSURE',
+    items: [
+      {
+        kind: 'backpressure-buffer',
+        category: 'resilience',
+        label: 'Backpressure Buffer / Spill',
+        badgeText: 'FLOW CONTROL',
+        accentColor: '#6B4CE6',
+        defaultSubtitle: 'bounded_ring_50k',
+        defaultStatusLabel: 'Pacing Active',
+        defaultStatusTone: 'blue',
+        inputs: [
+          {
+            id: 'burst_in',
+            label: 'burst_in',
+            direction: 'input',
+            dataType: 'RAW_EVENTS',
+            acceptedTypes: ['RAW_EVENTS', 'VALIDATED_RECORDS', 'AGGREGATED_METRICS', 'CDC_CHANGELOG'],
+          },
+        ],
+        outputs: [
+          { id: 'paced_out', label: 'paced_valid', direction: 'output', dataType: 'VALIDATED_RECORDS' },
+          { id: 'spill_raw', label: 'spill_raw', direction: 'output', dataType: 'RAW_EVENTS' },
+          { id: 'overflow_dlq', label: 'overflow_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
+      {
+        kind: 'rate-limiter',
+        category: 'resilience',
+        label: 'Token Bucket Rate Limiter',
+        badgeText: 'THROTTLE',
+        accentColor: '#4F46E5',
+        defaultSubtitle: 'max_500_eps_sink',
+        defaultStatusLabel: 'Throttling Ready',
+        defaultStatusTone: 'blue',
+        inputs: [
+          {
+            id: 'stream_in',
+            label: 'stream_in',
+            direction: 'input',
+            dataType: 'VALIDATED_RECORDS',
+            acceptedTypes: ['RAW_EVENTS', 'VALIDATED_RECORDS', 'AGGREGATED_METRICS', 'CDC_CHANGELOG'],
+          },
+          {
+            id: 'quota_cfg',
+            label: 'quota_cfg',
+            direction: 'input',
+            dataType: 'CONFIG_STREAM',
+            acceptedTypes: ['CONFIG_STREAM'],
+          },
+        ],
+        outputs: [
+          { id: 'throttled_out', label: 'throttled_out', direction: 'output', dataType: 'VALIDATED_RECORDS' },
+          { id: 'shed_dlq', label: 'shed_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
+      {
+        kind: 'micro-batch-coalescer',
+        category: 'resilience',
+        label: 'Micro-Batch Coalescer',
+        badgeText: 'BATCH BUFFER',
+        accentColor: '#2563EB',
+        defaultSubtitle: 'flush_2000rows_or_1s',
+        defaultStatusLabel: 'Ready',
+        defaultStatusTone: 'green',
+        inputs: [
+          {
+            id: 'events_in',
+            label: 'events_in',
+            direction: 'input',
+            dataType: 'VALIDATED_RECORDS',
+            acceptedTypes: ['RAW_EVENTS', 'VALIDATED_RECORDS', 'CDC_CHANGELOG'],
+          },
+        ],
+        outputs: [
+          { id: 'batch_metrics', label: 'batch_metrics', direction: 'output', dataType: 'AGGREGATED_METRICS' },
+          { id: 'batch_valid', label: 'batch_records', direction: 'output', dataType: 'VALIDATED_RECORDS' },
+          { id: 'flush_dlq', label: 'flush_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
+      {
+        kind: 'circuit-breaker',
+        category: 'resilience',
+        label: 'Sink Circuit Breaker',
+        badgeText: 'RESILIENCE',
+        accentColor: '#E11D48',
+        defaultSubtitle: 'cb_5errors_open_30s',
+        defaultStatusLabel: 'Closed (Healthy)',
+        defaultStatusTone: 'green',
+        inputs: [
+          {
+            id: 'traffic_in',
+            label: 'traffic_in',
+            direction: 'input',
+            dataType: 'VALIDATED_RECORDS',
+            acceptedTypes: ['RAW_EVENTS', 'VALIDATED_RECORDS', 'AGGREGATED_METRICS', 'CDC_CHANGELOG'],
+          },
+        ],
+        outputs: [
+          { id: 'protected_out', label: 'protected_out', direction: 'output', dataType: 'VALIDATED_RECORDS' },
+          { id: 'fallback_dlq', label: 'fallback_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'etl',
+    label: 'ETL & DB-TO-DB BRIDGES',
+    items: [
+      {
+        kind: 'cdc-transform-mapper',
+        category: 'etl',
+        label: 'CDC-to-SQL Upsert Mapper',
+        badgeText: 'DB SYNC BRIDGE',
+        accentColor: '#0D9488',
+        defaultSubtitle: 'debezium_to_target_row',
+        defaultStatusLabel: 'Mapper Ready',
+        defaultStatusTone: 'green',
+        inputs: [
+          {
+            id: 'cdc_in',
+            label: 'cdc_in',
+            direction: 'input',
+            dataType: 'CDC_CHANGELOG',
+            acceptedTypes: ['CDC_CHANGELOG', 'RAW_EVENTS'],
+          },
+          {
+            id: 'mapping_cfg',
+            label: 'mapping_cfg',
+            direction: 'input',
+            dataType: 'CONFIG_STREAM',
+            acceptedTypes: ['CONFIG_STREAM'],
+          },
+        ],
+        outputs: [
+          { id: 'mapped_rows', label: 'mapped_rows', direction: 'output', dataType: 'VALIDATED_RECORDS' },
+          { id: 'tombstone_cdc', label: 'deletes_cdc', direction: 'output', dataType: 'CDC_CHANGELOG' },
+          { id: 'map_dlq', label: 'map_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
+      {
+        kind: 'json-unnester',
+        category: 'etl',
+        label: 'JSON Flattener / Explode',
+        badgeText: 'ETL UNNEST',
+        accentColor: '#059669',
+        defaultSubtitle: 'explode_line_items',
+        defaultStatusLabel: 'Ready',
+        defaultStatusTone: 'green',
+        inputs: [
+          {
+            id: 'nested_in',
+            label: 'nested_in',
+            direction: 'input',
+            dataType: 'RAW_EVENTS',
+            acceptedTypes: ['RAW_EVENTS', 'VALIDATED_RECORDS', 'CDC_CHANGELOG'],
+          },
+        ],
+        outputs: [
+          { id: 'flat_out', label: 'flat_records', direction: 'output', dataType: 'VALIDATED_RECORDS' },
+          { id: 'parse_dlq', label: 'parse_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
+      {
+        kind: 'idempotent-checkpoint',
+        category: 'etl',
+        label: 'Idempotent Key Guard',
+        badgeText: 'EXACTLY-ONCE',
+        accentColor: '#4338CA',
+        defaultSubtitle: 'tx_id_dedup_ledger',
+        defaultStatusLabel: 'Fence Active',
+        defaultStatusTone: 'blue',
+        inputs: [
+          {
+            id: 'events_in',
+            label: 'events_in',
+            direction: 'input',
+            dataType: 'VALIDATED_RECORDS',
+            acceptedTypes: ['RAW_EVENTS', 'VALIDATED_RECORDS', 'CDC_CHANGELOG'],
+          },
+        ],
+        outputs: [
+          { id: 'committed_out', label: 'committed_out', direction: 'output', dataType: 'VALIDATED_RECORDS' },
+          { id: 'dup_dlq', label: 'replayed_dup_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
     ],
   },
   {
     id: 'storage',
-    label: 'DATABASES & SEARCH (SINKS)',
+    label: 'DATABASES, SEARCH & SINKS',
     items: [
       {
         kind: 'postgres-upsert',
@@ -316,6 +690,74 @@ export const PALETTE_GROUPS: {
         outputs: [
           { id: 'wal_stream', label: 'wal_events', direction: 'output', dataType: 'CDC_CHANGELOG' },
           { id: 'config_sync', label: 'config_sync', direction: 'output', dataType: 'CONFIG_STREAM' },
+        ],
+      },
+      {
+        kind: 'postgres-lookup',
+        category: 'storage',
+        label: 'PostgreSQL Enrichment Lookup',
+        badgeText: 'JDBC LOOKUP',
+        accentColor: '#336791',
+        defaultSubtitle: 'public.customers_dim',
+        defaultStatusLabel: 'Ready',
+        defaultStatusTone: 'blue',
+        inputs: [
+          {
+            id: 'stream_in',
+            label: 'stream_in',
+            direction: 'input',
+            dataType: 'VALIDATED_RECORDS',
+            acceptedTypes: ['RAW_EVENTS', 'VALIDATED_RECORDS'],
+          },
+        ],
+        outputs: [
+          { id: 'enriched_out', label: 'enriched_out', direction: 'output', dataType: 'VALIDATED_RECORDS' },
+          { id: 'miss_dlq', label: 'lookup_miss_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
+      {
+        kind: 'elasticsearch-percolator',
+        category: 'storage',
+        label: 'Elasticsearch Percolator',
+        badgeText: 'ALERT QUERY',
+        accentColor: '#0891B2',
+        defaultSubtitle: 'fraud-percolate-rules',
+        defaultStatusLabel: 'Ready',
+        defaultStatusTone: 'blue',
+        inputs: [
+          {
+            id: 'docs_in',
+            label: 'docs_in',
+            direction: 'input',
+            dataType: 'VALIDATED_RECORDS',
+            acceptedTypes: ['VALIDATED_RECORDS', 'AGGREGATED_METRICS'],
+          },
+        ],
+        outputs: [
+          { id: 'alerts_out', label: 'matched_alerts', direction: 'output', dataType: 'AGGREGATED_METRICS' },
+          { id: 'percolate_dlq', label: 'percolate_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
+      },
+      {
+        kind: 'webhook-http-sink',
+        category: 'storage',
+        label: 'HTTP / Webhook Dispatch Sink',
+        badgeText: 'API SINK',
+        accentColor: '#0284C7',
+        defaultSubtitle: 'https://api.internal/webhooks/orders',
+        defaultStatusLabel: 'Ready',
+        defaultStatusTone: 'blue',
+        inputs: [
+          {
+            id: 'payload_in',
+            label: 'payload_in',
+            direction: 'input',
+            dataType: 'VALIDATED_RECORDS',
+            acceptedTypes: ['RAW_EVENTS', 'VALIDATED_RECORDS', 'AGGREGATED_METRICS', 'DLQ_ERRORS'],
+          },
+        ],
+        outputs: [
+          { id: 'http_dlq', label: 'http_retry_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
         ],
       },
       {
@@ -387,6 +829,33 @@ export const PALETTE_GROUPS: {
           },
         ],
         outputs: [],
+      },
+      {
+        kind: 'latency-slo-probe',
+        category: 'observability',
+        label: 'Latency & SLO Probe',
+        badgeText: 'SLO MONITOR',
+        accentColor: '#2563EB',
+        defaultSubtitle: 'p99_under_150ms',
+        defaultStatusLabel: 'Monitoring',
+        defaultStatusTone: 'blue',
+        inputs: [
+          {
+            id: 'probe_in',
+            label: 'probe_in',
+            direction: 'input',
+            dataType: 'AGGREGATED_METRICS',
+            acceptedTypes: [
+              'RAW_EVENTS',
+              'VALIDATED_RECORDS',
+              'AGGREGATED_METRICS',
+              'CDC_CHANGELOG',
+            ],
+          },
+        ],
+        outputs: [
+          { id: 'slo_breach_dlq', label: 'slo_breach_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
+        ],
       },
     ],
   },
@@ -1001,15 +1470,45 @@ export function createNodeFromPalette(
       eventTimeColumn: 'order_timestamp',
       watermark: '10 minutes',
       windowRule:
-        kind === 'spark-streaming' || kind === 'window-watermark'
+        kind === 'spark-streaming' || kind === 'window-watermark' || kind === 'spark-dedup'
           ? 'SlidingWindow(5 min, 1 min)'
           : 'Default Pass-through',
       sqlExpression:
-        kind === 'pyspark-sql' || kind === 'spark-streaming'
-          ? 'SELECT customer_id, count(*) AS events\nFROM stream\nGROUP BY customer_id, window'
-          : kind === 'config-source'
-            ? '-- Broadcast dynamic routing & fraud thresholds\nBROADCAST CONFIG "routing_and_fraud_rules"\nSET max_amount_usd = 25000, strict_avro = true;'
-            : `-- ${template.label} configuration\nCONNECT "${template.defaultSubtitle}";`,
+        kind === 'custom-function'
+          ? `// Node-RED style programmable bridge function\nfunction process(msg, ctx) {\n  const payload = msg.payload || {};\n  if (!payload.order_id || Number(payload.total_amount) <= 0) {\n    return [null, null, null, null, { ...msg, error: 'INVALID_PAYLOAD' }];\n  }\n  const enriched = {\n    ...payload,\n    normalized_usd: Number(payload.total_amount),\n    processed_at: new Date().toISOString(),\n  };\n  // Outputs: [out_valid, out_raw, out_metrics, out_cdc, err_dlq]\n  return [enriched, null, null, null, null];\n}`
+          : kind === 'backpressure-buffer'
+            ? '-- High-pressure ingress -> paced low-pressure egress\nCONFIGURE BUFFER "bounded_ring_50k"\nSET capacity = 50000, spill_to_disk = true, drain_rate_eps = 1200;'
+            : kind === 'rate-limiter'
+              ? '-- Token bucket rate limiter for slow downstream DB\nTHROTTLE STREAM\nSET tokens_per_sec = 500, burst_capacity = 1500, on_exceed = "SPILL_DLQ";'
+              : kind === 'micro-batch-coalescer'
+                ? '-- Coalesce high-frequency events before bulk DB upsert\nCOALESCE BATCH\nWITH (max_rows = 2000, max_wait_ms = 1000, order_by = "order_timestamp");'
+                : kind === 'circuit-breaker'
+                  ? '-- Downstream sink resilience guard\nCIRCUIT BREAKER\nSET failure_threshold = 5, reset_timeout_sec = 30, fallback = "fallback_dlq";'
+                  : kind === 'cdc-transform-mapper'
+                    ? '-- Convert Debezium WAL before/after envelope into target SQL upsert\nSELECT\n  after.order_id AS order_id,\n  after.customer_id AS customer_id,\n  CAST(after.total_amount AS DECIMAL(12,2)) AS total_amount,\n  COALESCE(after.currency, \'USD\') AS currency,\n  CASE WHEN op = \'d\' THEN \'DELETED\' ELSE after.status END AS status\nFROM cdc_changelog;'
+                    : kind === 'json-unnester'
+                      ? '-- Flatten nested order line items into relational rows\nSELECT order_id, customer_id, item.sku, item.qty * item.price AS total_amount\nFROM stream\nLATERAL VIEW EXPLODE(payload.items) t AS item;'
+                      : kind === 'idempotent-checkpoint'
+                        ? '-- Exactly-once offset + idempotency key fence\nDEDUPLICATE BY (order_id, source_lsn)\nWITH (ttl = \'24 hours\', store = \'rocksdb\');'
+                        : kind === 'webhook-http-sink'
+                          ? 'POST https://api.internal/webhooks/orders\n{\n  "order_id": "{{order_id}}",\n  "customer_id": "{{customer_id}}",\n  "total_amount": {{total_amount}},\n  "status": "{{status}}"\n}'
+                          : kind === 'pyspark-sql' || kind === 'spark-streaming'
+                            ? 'SELECT customer_id, count(*) AS events, sum(total_amount) AS spend\nFROM stream\nGROUP BY customer_id, window'
+                            : kind === 'spark-ml-scoring'
+                              ? '-- Spark MLlib PipelineModel inference\nSELECT *, gbt_fraud_score(customer_id, total_amount, velocity_5m) AS risk_score\nFROM stream;'
+                              : kind === 'spark-dedup'
+                                ? '-- Stateful event deduplication\nSELECT *\nFROM stream\nQUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY order_timestamp DESC) = 1;'
+                                : kind === 'stream-filter'
+                                  ? 'SELECT *\nFROM stream\nWHERE total_amount > 0 AND status <> \'REJECTED\';'
+                                  : kind === 'pii-masker'
+                                    ? 'SELECT order_id,\n  sha2(customer_id, 256) AS customer_hash,\n  total_amount,\n  currency,\n  order_timestamp\nFROM stream;'
+                                    : kind === 'postgres-lookup'
+                                      ? 'SELECT s.*, c.tier, c.risk_segment\nFROM stream s\nLEFT JOIN public.customers_dim c\n  ON s.customer_id = c.customer_id;'
+                                      : kind === 'elasticsearch-percolator'
+                                        ? 'POST /fraud-percolate-rules/_search\n{\n  "query": { "percolate": { "field": "query", "document": { "total_amount": "{{total_amount}}" } } }\n}'
+                                        : kind === 'config-source'
+                                          ? '-- Broadcast dynamic routing & fraud thresholds\nBROADCAST CONFIG "routing_and_fraud_rules"\nSET max_amount_usd = 25000, strict_avro = true;'
+                                          : `-- ${template.label} configuration\nCONNECT "${template.defaultSubtitle}";`,
       clusterTarget: 'k8s-spark-cluster-02',
       topicOrTable: template.defaultSubtitle,
       parallelism: 4,
@@ -1261,6 +1760,123 @@ export function buildStarterPipelineGraph(input: {
           throughputLabel: 'VALID',
           ratePerSec: 0,
           variant: 'normal',
+          animated: false,
+        },
+      ],
+    };
+  }
+
+  if (input.template === 'db-sync') {
+    const cdcSrc = {
+      ...createNodeFromPalette('kafka-connect-cdc', { x: 40, y: 150 }),
+      id: `${input.id}-cdc-src`,
+      subtitle: 'source_db.public.orders',
+      config: {
+        ...createNodeFromPalette('kafka-connect-cdc', { x: 40, y: 150 }).config,
+        topicOrTable: 'source_db.public.orders',
+        connectionId: 'conn-kafka-prod',
+      },
+    };
+    const cdcMapper = {
+      ...createNodeFromPalette('cdc-transform-mapper', { x: 330, y: 150 }),
+      id: `${input.id}-cdc-map`,
+      subtitle: 'wal_to_target_schema',
+    };
+    const fnBridge = {
+      ...createNodeFromPalette('custom-function', { x: 630, y: 150 }),
+      id: `${input.id}-fn`,
+      subtitle: 'normalize_and_route',
+    };
+    const buffer = {
+      ...createNodeFromPalette('backpressure-buffer', { x: 930, y: 150 }),
+      id: `${input.id}-buf`,
+      subtitle: 'pace_500eps_for_pg',
+    };
+    const pgTarget = {
+      ...createNodeFromPalette('postgres-upsert', { x: 1230, y: 80 }),
+      id: `${input.id}-pg-target`,
+      subtitle: 'replica.public.orders_sync',
+      config: {
+        ...createNodeFromPalette('postgres-upsert', { x: 1230, y: 80 }).config,
+        topicOrTable: 'replica.public.orders_sync',
+        connectionId: 'conn-postgres-prod',
+      },
+    };
+    const dlqSink = {
+      ...createNodeFromPalette('dlq', { x: 930, y: 370 }),
+      id: `${input.id}-dlq`,
+      subtitle: 'db-sync-dlq-quarantine',
+    };
+
+    return {
+      id: input.id,
+      name: input.name,
+      environment: input.environment,
+      breadcrumb,
+      version: 'v1.0.0',
+      cluster: input.cluster,
+      state: 'PAUSED',
+      updatedAt: nowIso,
+      nodes: [cdcSrc, cdcMapper, fnBridge, buffer, pgTarget, dlqSink],
+      edges: [
+        {
+          id: `${input.id}-e1`,
+          source: cdcSrc.id,
+          sourcePortId: 'cdc_events',
+          target: cdcMapper.id,
+          targetPortId: 'cdc_in',
+          dataType: 'CDC_CHANGELOG',
+          throughputLabel: 'CDC',
+          ratePerSec: 0,
+          variant: 'normal',
+          animated: false,
+        },
+        {
+          id: `${input.id}-e2`,
+          source: cdcMapper.id,
+          sourcePortId: 'mapped_rows',
+          target: fnBridge.id,
+          targetPortId: 'msg_in',
+          dataType: 'VALIDATED_RECORDS',
+          throughputLabel: 'VALID',
+          ratePerSec: 0,
+          variant: 'normal',
+          animated: false,
+        },
+        {
+          id: `${input.id}-e3`,
+          source: fnBridge.id,
+          sourcePortId: 'out_valid',
+          target: buffer.id,
+          targetPortId: 'burst_in',
+          dataType: 'VALIDATED_RECORDS',
+          throughputLabel: 'VALID',
+          ratePerSec: 0,
+          variant: 'normal',
+          animated: false,
+        },
+        {
+          id: `${input.id}-e4`,
+          source: buffer.id,
+          sourcePortId: 'paced_out',
+          target: pgTarget.id,
+          targetPortId: 'upsert_in',
+          dataType: 'VALIDATED_RECORDS',
+          throughputLabel: 'VALID',
+          ratePerSec: 0,
+          variant: 'normal',
+          animated: false,
+        },
+        {
+          id: `${input.id}-e5`,
+          source: fnBridge.id,
+          sourcePortId: 'out_dlq',
+          target: dlqSink.id,
+          targetPortId: 'quarantine_in',
+          dataType: 'DLQ_ERRORS',
+          throughputLabel: 'DLQ',
+          ratePerSec: 0,
+          variant: 'error',
           animated: false,
         },
       ],

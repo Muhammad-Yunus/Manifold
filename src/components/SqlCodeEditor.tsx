@@ -5,6 +5,8 @@ interface SqlCodeEditorProps {
   onChange: (next: string) => void;
   readOnly?: boolean;
   rows?: number;
+  fillContainer?: boolean;
+  fontSize?: 'sm' | 'md';
 }
 
 const SQL_KEYWORDS = new Set([
@@ -43,6 +45,7 @@ const SQL_KEYWORDS = new Set([
   'END',
   'DISTINCT',
   'OVER',
+  'QUALIFY',
   'DESC',
   'ASC',
   'LIMIT',
@@ -61,16 +64,56 @@ const SQL_KEYWORDS = new Set([
   'ROUTE',
   'TO',
   'POST',
+  'GET',
+  'PUT',
   'CONNECT',
   'BROADCAST',
   'CONFIG',
   'AND',
   'OR',
   'NOT',
+  'IN',
+  'IS',
+  'LIKE',
+  'BETWEEN',
+  'EXISTS',
   'NULL',
   'TRUE',
   'FALSE',
   'EXCLUDED',
+  'DEF',
+  'RETURN',
+  'IMPORT',
+  'FOR',
+  'IF',
+  'ELIF',
+  'LAMBDA',
+  'FUNCTION',
+  'CONST',
+  'LET',
+  'VAR',
+  'ASYNC',
+  'AWAIT',
+  'TRY',
+  'CATCH',
+  'THROW',
+  'NEW',
+  'EXPORT',
+  'DEFAULT',
+  'SWITCH',
+  'BREAK',
+  'CONTINUE',
+  'CONFIGURE',
+  'BUFFER',
+  'THROTTLE',
+  'STREAM',
+  'COALESCE',
+  'BATCH',
+  'CIRCUIT',
+  'BREAKER',
+  'DEDUPLICATE',
+  'LATERAL',
+  'VIEW',
 ]);
 
 const SQL_FUNCTIONS = new Set([
@@ -87,6 +130,19 @@ const SQL_FUNCTIONS = new Set([
   'CAST',
   'NOW',
   'FILTER',
+  'ROW_NUMBER',
+  'RANK',
+  'DENSE_RANK',
+  'SHA2',
+  'COL',
+  'LIT',
+  'EXPR',
+  'EXPLODE',
+  'FROM_JSON',
+  'TO_JSON',
+  'READSTREAM',
+  'WRITESTREAM',
+  'WITHWATERMARK',
 ]);
 
 interface Token {
@@ -94,14 +150,30 @@ interface Token {
   kind: 'comment' | 'string' | 'keyword' | 'fn' | 'number' | 'operator' | 'plain';
 }
 
+function findLineCommentIndex(line: string): number {
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === "'" && !inDouble) inSingle = !inSingle;
+    else if (ch === '"' && !inSingle) inDouble = !inDouble;
+    else if (!inSingle && !inDouble) {
+      if (ch === '-' && line[i + 1] === '-') return i;
+      if (ch === '/' && line[i + 1] === '/') return i;
+      if (ch === '#') return i;
+    }
+  }
+  return -1;
+}
+
 function tokenizeLine(line: string): Token[] {
-  const commentIdx = line.indexOf('--');
+  const commentIdx = findLineCommentIndex(line);
   const codePart = commentIdx >= 0 ? line.slice(0, commentIdx) : line;
   const commentPart = commentIdx >= 0 ? line.slice(commentIdx) : '';
 
   const tokens: Token[] = [];
   const regex =
-    /('[^']*'|"[^"]*"|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b|[(),.=*+\-/;]+|\s+)/g;
+    /('[^']*'|"[^"]*"|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b|[(),.=*+\-/;<>{}[\]:]+|\s+)/g;
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(codePart)) !== null) {
@@ -116,7 +188,7 @@ function tokenizeLine(line: string): Token[] {
       tokens.push({ text: part, kind: 'keyword' });
     } else if (SQL_FUNCTIONS.has(part.toUpperCase())) {
       tokens.push({ text: part, kind: 'fn' });
-    } else if (/^[(),.=*+\-/;]+$/.test(part)) {
+    } else if (/^[(),.=*+\-/;<>{}[\]:]+$/.test(part)) {
       tokens.push({ text: part, kind: 'operator' });
     } else {
       tokens.push({ text: part, kind: 'plain' });
@@ -144,6 +216,8 @@ export const SqlCodeEditor: React.FC<SqlCodeEditorProps> = ({
   onChange,
   readOnly = false,
   rows = 6,
+  fillContainer = false,
+  fontSize = 'sm',
 }) => {
   const preRef = useRef<HTMLPreElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
@@ -163,21 +237,43 @@ export const SqlCodeEditor: React.FC<SqlCodeEditorProps> = ({
     }
   };
 
-  const editorHeightPx = Math.max(rows, 5) * 18 + 16;
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (readOnly || e.key !== 'Tab') return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const nextValue = `${value.slice(0, start)}  ${value.slice(end)}`;
+    onChange(nextValue);
+    window.requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        textareaRef.current.selectionStart = start + 2;
+        textareaRef.current.selectionEnd = start + 2;
+      }
+    });
+  };
+
+  const lineHeightPx = fontSize === 'md' ? 21 : 18;
+  const textSizeClass = fontSize === 'md' ? 'text-[13px]' : 'text-[11.5px]';
+  const gutterSizeClass = fontSize === 'md' ? 'text-[12px] px-3' : 'text-[11px] px-2';
+  const editorHeightPx = Math.max(rows, 5) * lineHeightPx + 16;
 
   return (
     <div
-      style={{ height: `${editorHeightPx}px` }}
-      className="relative flex overflow-hidden rounded-[4px] border border-[#D4D0E0] bg-[#FCFBFE] focus-within:border-[#6B4CE6] focus-within:bg-white"
+      style={fillContainer ? undefined : { height: `${editorHeightPx}px` }}
+      className={`relative flex overflow-hidden rounded-[4px] border border-[#D4D0E0] bg-[#FCFBFE] focus-within:border-[#6B4CE6] focus-within:bg-white ${
+        fillContainer ? 'h-full min-h-[320px] flex-1' : ''
+      }`}
     >
       {/* Line Numbers Gutter */}
       <div
         ref={gutterRef}
         aria-hidden="true"
-        className="select-none overflow-hidden border-r border-[#EAE6F3] bg-[#F5F3FA] px-2 py-2 text-right font-mono text-[11px] leading-[18px] text-[#8B859E]"
+        style={{ lineHeight: `${lineHeightPx}px` }}
+        className={`select-none overflow-hidden border-r border-[#EAE6F3] bg-[#F5F3FA] py-2 text-right font-mono text-[#8B859E] ${gutterSizeClass}`}
       >
         {lines.map((_, idx) => (
-          <div key={idx} className="h-[18px]">
+          <div key={idx} style={{ height: `${lineHeightPx}px` }}>
             {idx + 1}
           </div>
         ))}
@@ -188,10 +284,11 @@ export const SqlCodeEditor: React.FC<SqlCodeEditorProps> = ({
         <pre
           ref={preRef}
           aria-hidden="true"
-          className="pointer-events-none m-0 h-full w-full overflow-hidden whitespace-pre p-2 font-mono text-[11.5px] leading-[18px]"
+          style={{ lineHeight: `${lineHeightPx}px` }}
+          className={`pointer-events-none m-0 h-full w-full overflow-hidden whitespace-pre p-2 font-mono ${textSizeClass}`}
         >
           {tokenizedLines.map((lineTokens, lineIdx) => (
-            <div key={lineIdx} className="h-[18px]">
+            <div key={lineIdx} style={{ height: `${lineHeightPx}px` }}>
               {lineTokens.length === 0 ? (
                 <span> </span>
               ) : (
@@ -212,10 +309,12 @@ export const SqlCodeEditor: React.FC<SqlCodeEditorProps> = ({
           readOnly={readOnly}
           wrap="off"
           onScroll={syncScroll}
+          onKeyDown={handleKeyDown}
           onChange={(e) => onChange(e.target.value)}
           spellCheck={false}
           aria-label="SQL or expression editor"
-          className="absolute inset-0 h-full w-full resize-none overflow-auto whitespace-pre bg-transparent p-2 font-mono text-[11.5px] leading-[18px] text-transparent caret-[#1F1F1F] selection:bg-[#6B4CE6]/20 focus:outline-none"
+          style={{ lineHeight: `${lineHeightPx}px` }}
+          className={`absolute inset-0 h-full w-full resize-none overflow-auto whitespace-pre bg-transparent p-2 font-mono text-transparent caret-[#1F1F1F] selection:bg-[#6B4CE6]/20 focus:outline-none ${textSizeClass}`}
         />
       </div>
     </div>

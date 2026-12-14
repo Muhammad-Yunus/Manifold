@@ -5,16 +5,16 @@ import {
   BottomTelemetryDock,
   type TelemetryDockTab,
 } from './components/BottomTelemetryDock';
-import {
-  ConnectionsAndRbacModal,
-  type ManagementTab,
-} from './components/ConnectionsAndRbacModal';
+import { ConnectionsPage } from './components/ConnectionsPage';
+import { GovernanceRbacPage } from './components/GovernanceRbacPage';
 import { LeftRailAndPalette } from './components/LeftRailAndPalette';
+import { MetricsPage } from './components/MetricsPage';
 import { PipelineCanvas } from './components/PipelineCanvas';
 import { PipelinesDirectoryView } from './components/PipelinesDirectoryView';
 import { RightInspectorPanel } from './components/RightInspectorPanel';
+import { SchemaRegistryPage } from './components/SchemaRegistryPage';
 import { StudioModals, type ActiveModalKind } from './components/StudioModals';
-import { TopHeader } from './components/TopHeader';
+import { TopHeader, type WorkspaceView } from './components/TopHeader';
 import {
   createNodeFromPalette,
   DEFAULT_SETTINGS,
@@ -88,7 +88,7 @@ export default function App() {
   const [requiresPasscode, setRequiresPasscode] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
 
-  const [activeView, setActiveView] = useState<'pipelines' | 'studio'>('studio');
+  const [activeView, setActiveView] = useState<WorkspaceView>('studio');
   const [activePipelineId, setActivePipelineId] = useState<string>(INITIAL_PIPELINE.id);
   const [pipelinesList, setPipelinesList] = useState<PipelineSummary[]>([]);
   const [pipelinesLoading, setPipelinesLoading] = useState(false);
@@ -107,10 +107,6 @@ export default function App() {
   const [dockTab, setDockTab] = useState<TelemetryDockTab>('Live Data Inspector');
   const [activeNavRail, setActiveNavRail] = useState('studio');
   const [activeModal, setActiveModal] = useState<ActiveModalKind>(null);
-  const [mgmtModal, setMgmtModal] = useState<{
-    open: boolean;
-    tab: ManagementTab;
-  }>({ open: false, tab: 'connections' });
 
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(EMPTY_TELEMETRY);
   const [records, setRecords] = useState<StreamRecord[]>([]);
@@ -662,46 +658,32 @@ export default function App() {
     [activePipelineId, showToast]
   );
 
+  const handleNavigateView = useCallback(
+    (view: WorkspaceView) => {
+      setActiveView(view);
+      setActiveNavRail(view);
+      if (view === 'pipelines') {
+        void refreshPipelinesList();
+      }
+    },
+    [refreshPipelinesList]
+  );
+
   const handleNavRailSelect = (railId: string) => {
     setActiveNavRail(railId);
-    if (railId === 'pipelines') {
-      handleOpenPipelinesList();
+    if (
+      railId === 'pipelines' ||
+      railId === 'studio' ||
+      railId === 'connections' ||
+      railId === 'schemas' ||
+      railId === 'metrics' ||
+      railId === 'governance'
+    ) {
+      handleNavigateView(railId);
       return;
     }
-    if (railId === 'studio') {
-      setActiveView('studio');
-      return;
-    }
-    if (railId === 'connections') setMgmtModal({ open: true, tab: 'connections' });
-    if (railId === 'governance') setMgmtModal({ open: true, tab: 'roles' });
-    if (railId === 'schemas') setActiveModal('schema-registry');
-    if (railId === 'storage') setActiveModal('settings');
+    if (railId === 'settings' || railId === 'storage') setActiveModal('settings');
     if (railId === 'help') setActiveModal('help');
-  };
-
-  const handleOpenHeaderModal = (
-    target:
-      | 'metrics'
-      | 'schema-registry'
-      | 'settings'
-      | 'dlq'
-      | 'connections'
-      | 'rbac'
-  ) => {
-    if (target === 'dlq') {
-      setIsDockOpen(true);
-      setDockTab('DLQ Manager');
-      return;
-    }
-    if (target === 'connections') {
-      setMgmtModal({ open: true, tab: 'connections' });
-      return;
-    }
-    if (target === 'rbac') {
-      setMgmtModal({ open: true, tab: 'roles' });
-      return;
-    }
-    setActiveModal(target);
   };
 
   const handleLogout = () => {
@@ -746,6 +728,7 @@ export default function App() {
         alertThresholdPct={settings.alertThresholdPct}
         currentUser={currentUser}
         onOpenPipelinesList={handleOpenPipelinesList}
+        onNavigateView={handleNavigateView}
         onClusterChange={(cluster) => {
           if (!canEdit) return;
           const next = { ...graph, cluster };
@@ -762,7 +745,10 @@ export default function App() {
         onDeploy={handleDeploy}
         onResetPipeline={handleResetPipeline}
         onLogout={handleLogout}
-        onOpenModal={handleOpenHeaderModal}
+        onOpenDlqDock={() => {
+          setIsDockOpen(true);
+          setDockTab('DLQ Manager');
+        }}
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -786,10 +772,46 @@ export default function App() {
             onOpenPipeline={handleOpenPipeline}
             onCreatePipeline={handleCreatePipeline}
             onDeletePipeline={handleDeletePipeline}
-            onBackToStudio={() => {
-              setActiveView('studio');
-              setActiveNavRail('studio');
+            onBackToStudio={() => handleNavigateView('studio')}
+          />
+        ) : activeView === 'connections' ? (
+          <ConnectionsPage
+            currentUser={currentUser}
+            connections={connections}
+            dbStatus={dbStatus}
+            onConnectionsUpdated={(next) => {
+              setConnections(next);
+              void loadWorkspaceData();
             }}
+            onNotify={(msg, tone) => showToast(msg, tone ?? 'success')}
+            onBackToStudio={() => handleNavigateView('studio')}
+          />
+        ) : activeView === 'schemas' ? (
+          <SchemaRegistryPage
+            graph={graph}
+            onSelectNodeInStudio={(nodeId) => {
+              setSelectedNodeId(nodeId);
+              setIsInspectorOpen(true);
+              handleNavigateView('studio');
+            }}
+            onBackToStudio={() => handleNavigateView('studio')}
+          />
+        ) : activeView === 'metrics' ? (
+          <MetricsPage
+            graph={graph}
+            connections={connections}
+            telemetry={telemetry}
+            logs={logs}
+            onRefresh={() => void loadWorkspaceData()}
+            onOpenConnections={() => handleNavigateView('connections')}
+            onBackToStudio={() => handleNavigateView('studio')}
+          />
+        ) : activeView === 'governance' ? (
+          <GovernanceRbacPage
+            currentUser={currentUser}
+            dbStatus={dbStatus}
+            onNotify={(msg, tone) => showToast(msg, tone ?? 'success')}
+            onBackToStudio={() => handleNavigateView('studio')}
           />
         ) : (
           <>
@@ -850,10 +872,10 @@ export default function App() {
 
       <StudioModals
         modal={activeModal}
-        onClose={() => setActiveModal(null)}
-        graph={graph}
-        connections={connections}
-        telemetry={telemetry}
+        onClose={() => {
+          setActiveModal(null);
+          setActiveNavRail(activeView);
+        }}
         dbStatus={dbStatus}
         settings={settings}
         onSaveSettings={(next) => {
@@ -865,20 +887,6 @@ export default function App() {
           }
           showToast('Updated studio preferences.');
         }}
-      />
-
-      <ConnectionsAndRbacModal
-        isOpen={mgmtModal.open}
-        initialTab={mgmtModal.tab}
-        currentUser={currentUser}
-        connections={connections}
-        dbStatus={dbStatus}
-        onClose={() => setMgmtModal((prev) => ({ ...prev, open: false }))}
-        onConnectionsUpdated={(next) => {
-          setConnections(next);
-          void loadWorkspaceData();
-        }}
-        onNotify={(msg, tone) => showToast(msg, tone ?? 'success')}
       />
 
       {toast && (

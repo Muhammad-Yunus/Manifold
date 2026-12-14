@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ChevronDown, Plus, X } from 'lucide-react';
+import { Check, ChevronDown, Copy, Maximize2, Minimize2, Plus, X } from 'lucide-react';
 import {
   STREAM_DATA_TYPE_META,
   type NodeConfig,
@@ -7,6 +7,7 @@ import {
   type SchemaField,
   type StackConnection,
 } from '../types/pipeline';
+import { NodeIcon } from './NodeIcon';
 import { SqlCodeEditor } from './SqlCodeEditor';
 
 interface RightInspectorPanelProps {
@@ -78,6 +79,9 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
   const [newFieldName, setNewFieldName] = useState('');
   const [newFieldType, setNewFieldType] = useState('STRING');
   const [justSaved, setJustSaved] = useState(false);
+  const [isSqlTall, setIsSqlTall] = useState(false);
+  const [isSqlModalOpen, setIsSqlModalOpen] = useState(false);
+  const [copiedSql, setCopiedSql] = useState(false);
 
   useEffect(() => {
     if (node) {
@@ -356,20 +360,37 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
               </div>
             </div>
 
-            {/* SQL / Expression with Syntax Highlighting */}
+            {/* SQL / Expression with Syntax Highlighting & Expand Mode */}
             <div>
-              <div className="mb-1 flex items-center justify-between">
+              <div className="mb-1 flex items-center justify-between gap-2">
                 <label className="text-[12px] font-semibold text-[#242424]">
-                  SQL / Expression
+                  {node.kind === 'custom-function' ? 'Function Script / Code' : 'SQL / Expression'}
                 </label>
-                <span className="font-mono text-[10px] font-medium text-[#6B4CE6]">
-                  Syntax Highlighting
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsSqlTall((v) => !v)}
+                    title={isSqlTall ? 'Compact editor height' : 'Tall editor height'}
+                    className="inline-flex h-5 items-center gap-1 rounded-[3px] border border-[#E0DCEB] bg-[#FAF9FE] px-1.5 text-[10.5px] font-medium text-[#5C5C5C] hover:border-[#6B4CE6] hover:text-[#4A2FC5] cursor-pointer"
+                  >
+                    {isSqlTall ? <Minimize2 size={10} /> : null}
+                    <span>{isSqlTall ? 'Compact' : 'Tall'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsSqlModalOpen(true)}
+                    title="Expand SQL / Expression editor"
+                    className="inline-flex h-5 items-center gap-1 rounded-[3px] border border-[#D4CEE8] bg-[#F5F3FF] px-1.5 text-[10.5px] font-semibold text-[#4A2FC5] hover:border-[#6B4CE6] hover:bg-[#EDE9FE] cursor-pointer"
+                  >
+                    <Maximize2 size={10} />
+                    <span>Expand</span>
+                  </button>
+                </div>
               </div>
               <SqlCodeEditor
                 value={draft.sqlExpression}
                 readOnly={!canEdit}
-                rows={6}
+                rows={isSqlTall ? 14 : 6}
                 onChange={(sqlExpression) => setDraft({ ...draft, sqlExpression })}
               />
             </div>
@@ -636,6 +657,122 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
               Update Cluster Allocation
             </button>
           )}
+        </div>
+      )}
+
+      {/* Expanded Full-Screen Code Editor Dialog */}
+      {isSqlModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Expanded SQL and Expression Editor"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#181526]/45 p-4 backdrop-blur-[1px]"
+          onClick={() => setIsSqlModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-[82vh] w-full max-w-[980px] flex-col overflow-hidden rounded-[8px] border border-[#DCD9E6] bg-white shadow-2xl"
+          >
+            {/* Modal Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E0E0E0] bg-[#F5F3FA] px-5 py-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <NodeIcon kind={node.kind} size={15} variant="tile" />
+                <div className="min-w-0">
+                  <div className="truncate text-[14px] font-semibold text-[#1F1F1F]">
+                    {node.title} — SQL / Expression Script
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] text-[#66617B]">
+                    <span className="font-mono text-[#4A2FC5]">
+                      {draft.topicOrTable ?? draft.indexTemplate ?? node.subtitle}
+                    </span>
+                    <span className="text-[#CBC6DA]">·</span>
+                    <span className="tabular-nums">
+                      {draft.sqlExpression.split('\n').length} lines
+                    </span>
+                    <span className="text-[#CBC6DA]">·</span>
+                    <span className="tabular-nums">
+                      {draft.sqlExpression.length} chars
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(draft.sqlExpression);
+                    setCopiedSql(true);
+                    setTimeout(() => setCopiedSql(false), 1500);
+                  }}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-[4px] border border-[#D4D0E0] bg-white px-2.5 text-[11.5px] font-medium text-[#242424] hover:bg-[#FAF9FE] cursor-pointer"
+                >
+                  {copiedSql ? (
+                    <>
+                      <Check size={12} className="text-[#16A34A]" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={12} />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSqlModalOpen(false)}
+                  aria-label="Close expanded editor"
+                  className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[#5C5C5C] hover:bg-[#EAE5F6] cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Code Area */}
+            <div className="flex min-h-0 flex-1 flex-col bg-white p-4">
+              <SqlCodeEditor
+                value={draft.sqlExpression}
+                readOnly={!canEdit}
+                fillContainer
+                fontSize="md"
+                onChange={(sqlExpression) => setDraft({ ...draft, sqlExpression })}
+              />
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EAE8F0] bg-[#FAF9FE] px-5 py-3">
+              <span className="text-[11.5px] text-[#66617B]">
+                Press <span className="font-mono font-semibold text-[#1F1F1F]">Tab</span> to indent · Syntax highlighting supports SQL, PySpark &amp; Elasticsearch JSON
+              </span>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsSqlModalOpen(false)}
+                  className="h-8 rounded-[4px] border border-[#D8D4E4] bg-white px-3.5 text-[12px] font-medium text-[#242424] hover:bg-[#F5F3FA] cursor-pointer"
+                >
+                  Done
+                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSaveConfig(node.id, draft);
+                      setJustSaved(true);
+                      setTimeout(() => setJustSaved(false), 1800);
+                      setIsSqlModalOpen(false);
+                    }}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-[4px] bg-[#6B4CE6] px-4 text-[12px] font-semibold text-white hover:bg-[#5B3CD4] cursor-pointer"
+                  >
+                    <Check size={13} />
+                    <span>Apply &amp; Save Node Config</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </aside>

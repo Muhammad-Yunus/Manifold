@@ -1,17 +1,11 @@
 import React from 'react';
 import {
-  BarChart2,
   ChevronDown,
   ChevronRight,
-  FolderKanban,
-  GitFork,
   LogOut,
   Pause,
   Play,
-  Plug,
   RotateCcw,
-  Settings,
-  Shield,
   UploadCloud,
   Zap,
 } from 'lucide-react';
@@ -22,8 +16,16 @@ import type {
   TelemetrySnapshot,
 } from '../types/pipeline';
 
+export type WorkspaceView =
+  | 'pipelines'
+  | 'studio'
+  | 'connections'
+  | 'schemas'
+  | 'metrics'
+  | 'governance';
+
 interface TopHeaderProps {
-  activeView: 'pipelines' | 'studio';
+  activeView: WorkspaceView;
   breadcrumb: string[];
   version: string;
   cluster: string;
@@ -32,6 +34,7 @@ interface TopHeaderProps {
   alertThresholdPct: number;
   currentUser: AuthUser;
   onOpenPipelinesList: () => void;
+  onNavigateView: (view: WorkspaceView) => void;
   onClusterChange: (cluster: string) => void;
   onRunFlow: () => void;
   onPauseFlow: () => void;
@@ -39,16 +42,16 @@ interface TopHeaderProps {
   onDeploy: () => void;
   onResetPipeline: () => void;
   onLogout: () => void;
-  onOpenModal: (
-    modal:
-      | 'metrics'
-      | 'schema-registry'
-      | 'settings'
-      | 'dlq'
-      | 'connections'
-      | 'rbac'
-  ) => void;
+  onOpenDlqDock: () => void;
 }
+
+const VIEW_TITLES: Record<Exclude<WorkspaceView, 'studio'>, string> = {
+  pipelines: 'Pipelines Directory',
+  connections: 'Stack Connections',
+  schemas: 'Schema Registry',
+  metrics: 'Metrics & Telemetry',
+  governance: 'RBAC & Audit',
+};
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
   activeView,
@@ -60,6 +63,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   alertThresholdPct,
   currentUser,
   onOpenPipelinesList,
+  onNavigateView,
   onClusterChange,
   onRunFlow,
   onPauseFlow,
@@ -67,7 +71,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onDeploy,
   onResetPipeline,
   onLogout,
-  onOpenModal,
+  onOpenDlqDock,
 }) => {
   const isRunning = executionState === 'RUNNING';
   const isDeploying = executionState === 'DEPLOYING';
@@ -126,10 +130,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
           <nav
             aria-label="Pipeline breadcrumb"
-            className="hidden min-w-0 items-center gap-1.5 text-[13px] xl:flex"
+            className="hidden min-w-0 items-center gap-1.5 text-[13px] md:flex"
           >
-            {activeView === 'pipelines' ? (
-              <span className="font-semibold text-[#1F1F1F]">Pipelines Directory</span>
+            {activeView !== 'studio' ? (
+              <span className="font-semibold text-[#1F1F1F]">
+                {VIEW_TITLES[activeView]}
+              </span>
             ) : (
               breadcrumb.map((segment, index) => {
                 const isLast = index === breadcrumb.length - 1;
@@ -169,21 +175,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           </nav>
         </div>
 
-        {/* Right: Pipelines Directory, Cluster Selector, Management Actions, Operator Profile */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onOpenPipelinesList}
-            className={`flex h-8 items-center gap-1.5 rounded-[4px] px-2.5 text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeView === 'pipelines'
-                ? 'bg-[#E7E0FA] text-[#4A2FC5]'
-                : 'text-[#424242] hover:bg-[#EAE5F6] hover:text-[#1F1F1F]'
-            }`}
-          >
-            <FolderKanban size={14} className="text-[#6B4CE6]" />
-            <span>Pipelines</span>
-          </button>
-
+        {/* Right: Contextual Cluster Selector + Operator Profile */}
+        <div className="flex shrink-0 items-center gap-2">
           {activeView === 'studio' && (
             <div className="relative">
               <select
@@ -207,57 +200,11 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => onOpenModal('connections')}
-            className="flex h-8 items-center gap-1.5 rounded-[4px] px-2.5 text-[12px] font-medium text-[#424242] transition-colors hover:bg-[#EAE5F6] hover:text-[#1F1F1F] whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plug size={14} className="text-[#6B4CE6]" />
-            <span>Connections</span>
-          </button>
+          {activeView === 'studio' && <div className="mx-0.5 h-5 w-px bg-[#DDD8EA]" />}
 
           <button
             type="button"
-            onClick={() => onOpenModal('rbac')}
-            className="flex h-8 items-center gap-1.5 rounded-[4px] px-2.5 text-[12px] font-medium text-[#424242] transition-colors hover:bg-[#EAE5F6] hover:text-[#1F1F1F] whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Shield size={14} className="text-[#6B4CE6]" />
-            <span>RBAC</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenModal('metrics')}
-            className="hidden h-8 items-center gap-1.5 rounded-[4px] px-2.5 text-[12px] font-medium text-[#424242] transition-colors hover:bg-[#EAE5F6] hover:text-[#1F1F1F] whitespace-nowrap shrink-0 cursor-pointer lg:flex"
-          >
-            <BarChart2 size={14} className="text-[#616161]" />
-            <span>Metrics</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenModal('schema-registry')}
-            className="hidden h-8 items-center gap-1.5 rounded-[4px] px-2.5 text-[12px] font-medium text-[#424242] transition-colors hover:bg-[#EAE5F6] hover:text-[#1F1F1F] whitespace-nowrap shrink-0 cursor-pointer lg:flex"
-          >
-            <GitFork size={14} className="text-[#616161]" />
-            <span>Schema Registry</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenModal('settings')}
-            className="flex h-8 items-center gap-1.5 rounded-[4px] px-2 text-[12px] font-medium text-[#424242] transition-colors hover:bg-[#EAE5F6] hover:text-[#1F1F1F] whitespace-nowrap shrink-0 cursor-pointer"
-            title="Studio Settings"
-            aria-label="Settings"
-          >
-            <Settings size={14} className="text-[#616161]" />
-          </button>
-
-          <div className="mx-0.5 h-5 w-px bg-[#DDD8EA]" />
-
-          <button
-            type="button"
-            onClick={() => onOpenModal('rbac')}
+            onClick={() => onNavigateView('governance')}
             title={`${currentUser.displayName} (${currentUser.roleName})`}
             className="flex items-center gap-2 rounded-[4px] px-1.5 py-1 hover:bg-[#EAE5F6] cursor-pointer"
           >
@@ -332,7 +279,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
             <button
               type="button"
-              onClick={() => onOpenModal('dlq')}
+              onClick={onOpenDlqDock}
               className={`whitespace-nowrap text-left transition-colors hover:text-[#DC2626] cursor-pointer ${
                 telemetry.dlqRatePerSec > 0 && telemetry.dlqAlertPercent >= alertThresholdPct
                   ? 'text-[#DC2626]'
@@ -354,7 +301,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
             <button
               type="button"
-              onClick={() => onOpenModal('connections')}
+              onClick={() => onNavigateView('connections')}
               className="whitespace-nowrap text-left transition-colors hover:text-[#6B4CE6] cursor-pointer"
             >
               Connectors:{' '}
