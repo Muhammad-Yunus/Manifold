@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Database,
+  FolderKanban,
   GitFork,
   HelpCircle,
   LayoutGrid,
@@ -16,6 +17,7 @@ import { NodeIcon } from './NodeIcon';
 
 interface LeftRailAndPaletteProps {
   isPaletteOpen: boolean;
+  showPaletteDrawer?: boolean;
   canEdit: boolean;
   onTogglePalette: () => void;
   onAddNodeFromPalette: (kind: NodeKind) => void;
@@ -24,7 +26,8 @@ interface LeftRailAndPaletteProps {
 }
 
 const RAIL_ITEMS = [
-  { id: 'studio', label: 'Pipeline Studio', icon: LayoutGrid },
+  { id: 'pipelines', label: 'Pipelines Directory (By Environment)', icon: FolderKanban },
+  { id: 'studio', label: 'Pipeline Studio Canvas', icon: LayoutGrid },
   { id: 'connections', label: 'Stack Connections (Kafka / RMQ / Spark / ES / PG)', icon: Plug },
   { id: 'schemas', label: 'Schema Contracts', icon: GitFork },
   { id: 'storage', label: 'Platform Database Status', icon: Database },
@@ -33,6 +36,7 @@ const RAIL_ITEMS = [
 
 export const LeftRailAndPalette: React.FC<LeftRailAndPaletteProps> = ({
   isPaletteOpen,
+  showPaletteDrawer = true,
   canEdit,
   onTogglePalette,
   onAddNodeFromPalette,
@@ -117,7 +121,7 @@ export const LeftRailAndPalette: React.FC<LeftRailAndPaletteProps> = ({
       </div>
 
       {/* Collapsible Component Palette */}
-      {isPaletteOpen && (
+      {showPaletteDrawer && isPaletteOpen && (
         <div className="flex w-[252px] flex-col border-r border-[#E0E0E0] bg-white">
           <div className="flex items-center justify-between px-3.5 pt-3 pb-2">
             <h2 className="text-[13px] font-semibold text-[#1F1F1F]">

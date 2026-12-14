@@ -11,6 +11,7 @@ import {
 } from './components/ConnectionsAndRbacModal';
 import { LeftRailAndPalette } from './components/LeftRailAndPalette';
 import { PipelineCanvas } from './components/PipelineCanvas';
+import { PipelinesDirectoryView } from './components/PipelinesDirectoryView';
 import { RightInspectorPanel } from './components/RightInspectorPanel';
 import { StudioModals, type ActiveModalKind } from './components/StudioModals';
 import { TopHeader } from './components/TopHeader';
@@ -19,7 +20,7 @@ import {
   DEFAULT_SETTINGS,
   INITIAL_PIPELINE,
 } from './data/initialPipeline';
-import { apiClient, setAuthToken } from './services/apiClient';
+import { apiClient, setAuthToken, setUnauthorizedHandler } from './services/apiClient';
 import {
   STREAM_DATA_TYPE_META,
   type AuthUser,
@@ -29,7 +30,10 @@ import {
   type NodeConfig,
   type NodeKind,
   type NodePort,
+  type PipelineEnvironment,
   type PipelineGraph,
+  type PipelineSummary,
+  type PipelineTemplateId,
   type SchemaField,
   type StackConnection,
   type StreamRecord,
@@ -50,16 +54,49 @@ const EMPTY_TELEMETRY: TelemetrySnapshot = {
   lagSeries: [0, 0],
 };
 
+const SETTINGS_STORAGE_KEY = 'manifold_studio_settings_v1';
+
+function loadSavedSettings(): StudioSettings {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<StudioSettings>;
+    return {
+      autoRefreshMs:
+        typeof parsed.autoRefreshMs === 'number' && parsed.autoRefreshMs >= 2000
+          ? parsed.autoRefreshMs
+          : DEFAULT_SETTINGS.autoRefreshMs,
+      showEdgeThroughput:
+        typeof parsed.showEdgeThroughput === 'boolean'
+          ? parsed.showEdgeThroughput
+          : DEFAULT_SETTINGS.showEdgeThroughput,
+      snapToGrid:
+        typeof parsed.snapToGrid === 'boolean' ? parsed.snapToGrid : DEFAULT_SETTINGS.snapToGrid,
+      alertThresholdPct:
+        typeof parsed.alertThresholdPct === 'number' && parsed.alertThresholdPct > 0
+          ? parsed.alertThresholdPct
+          : DEFAULT_SETTINGS.alertThresholdPct,
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
 export default function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [needsBootstrap, setNeedsBootstrap] = useState(false);
   const [requiresPasscode, setRequiresPasscode] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
 
+  const [activeView, setActiveView] = useState<'pipelines' | 'studio'>('studio');
+  const [activePipelineId, setActivePipelineId] = useState<string>(INITIAL_PIPELINE.id);
+  const [pipelinesList, setPipelinesList] = useState<PipelineSummary[]>([]);
+  const [pipelinesLoading, setPipelinesLoading] = useState(false);
+
   const [graph, setGraph] = useState<PipelineGraph>(INITIAL_PIPELINE);
   const [connections, setConnections] = useState<StackConnection[]>([]);
   const [dbStatus, setDbStatus] = useState<DatabaseEngineStatus | null>(null);
-  const [settings, setSettings] = useState<StudioSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<StudioSettings>(loadSavedSettings);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>('spark-agg-1');
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
@@ -87,6 +124,7 @@ export default function App() {
   } | null>(null);
 
   const saveTimeoutRef = useRef<number | null>(null);
+  const lastPersistedGraphRef = useRef<PipelineGraph>(INITIAL_PIPELINE);
 
   const showToast = useCallback(
     (message: string, tone: 'success' | 'info' | 'error' = 'success') => {
@@ -99,12 +137,18 @@ export default function App() {
     []
   );
 
-  // Check initial auth bootstrap state
+  // Check initial auth bootstrap state and restore existing HttpOnly cookie session if present
   const refreshAuthStatus = useCallback(async () => {
     try {
       const status = await apiClient.getAuthStatus();
       setNeedsBootstrap(status.needsBootstrap);
       setRequiresPasscode(status.requiresPasscode);
+      if (!status.needsBootstrap) {
+        const me = await apiClient.getMe().catch(() => null);
+        if (me?.user) {
+          setCurrentUser(me.user);
+        }
+      }
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Unable to reach Manifold API server.',
@@ -117,48 +161,78 @@ export default function App() {
 
   useEffect(() => {
     void refreshAuthStatus();
-  }, [refreshAuthStatus]);
+    setUnauthorizedHandler(() => {
+      setCurrentUser(null);
+      showToast('Session expired. Please sign in again.', 'info');
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [refreshAuthStatus, showToast]);
 
-  // Load real pipeline, connections, records, logs, and DB status after login
-  const loadWorkspaceData = useCallback(async () => {
+  const refreshPipelinesList = useCallback(async () => {
     if (!currentUser) return;
+    setPipelinesLoading(true);
     try {
-      const [bundle, connRes, dbRes] = await Promise.all([
-        apiClient.loadPipelineBundle(INITIAL_PIPELINE.id),
-        currentUser.permissions.includes('connections:read')
-          ? apiClient.listConnections()
-          : Promise.resolve({ connections: [] }),
-        apiClient.getDbStatus(),
-      ]);
-
-      setGraph(bundle.graph);
-      setRecords(bundle.records);
-      setLogs(bundle.logs);
-      setDlqMessages(bundle.dlqMessages);
-      setTelemetry(bundle.telemetry);
-      setConnections(connRes.connections);
-      setDbStatus(dbRes);
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Failed to load workspace data.',
-        'error'
-      );
+      const res = await apiClient.listPipelines();
+      setPipelinesList(res.pipelines);
+    } catch {
+      // Handled gracefully by UI
+    } finally {
+      setPipelinesLoading(false);
     }
-  }, [currentUser, showToast]);
+  }, [currentUser]);
+
+  // Load real pipeline, directory, connections, records, logs, and DB status after login
+  const loadWorkspaceData = useCallback(
+    async (targetId?: string) => {
+      if (!currentUser) return;
+      const pipelineId = targetId ?? activePipelineId;
+      try {
+        const [bundle, dirRes, connRes, dbRes] = await Promise.all([
+          apiClient.loadPipelineBundle(pipelineId),
+          apiClient.listPipelines(),
+          currentUser.permissions.includes('connections:read')
+            ? apiClient.listConnections()
+            : Promise.resolve({ connections: [] }),
+          apiClient.getDbStatus(),
+        ]);
+
+        lastPersistedGraphRef.current = bundle.graph;
+        setGraph(bundle.graph);
+        setRecords(bundle.records);
+        setLogs(bundle.logs);
+        setDlqMessages(bundle.dlqMessages);
+        setTelemetry(bundle.telemetry);
+        setPipelinesList(dirRes.pipelines);
+        setConnections(connRes.connections);
+        setDbStatus(dbRes);
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Failed to load workspace data.',
+          'error'
+        );
+      }
+    },
+    [activePipelineId, currentUser, showToast]
+  );
 
   useEffect(() => {
     if (currentUser) {
-      void loadWorkspaceData();
+      void loadWorkspaceData(activePipelineId);
     }
-  }, [currentUser, loadWorkspaceData]);
+  }, [currentUser, activePipelineId, loadWorkspaceData]);
 
   // Real DB polling when pipeline is RUNNING (no random numbers)
   useEffect(() => {
-    if (!currentUser || graph.state !== 'RUNNING') return;
+    if (!currentUser || activeView !== 'studio' || graph.state !== 'RUNNING') return;
     const timer = window.setInterval(() => {
       void apiClient
         .loadPipelineBundle(graph.id)
         .then((bundle) => {
+          setGraph((prev) => ({
+            ...prev,
+            nodes: bundle.graph.nodes,
+            edges: bundle.graph.edges,
+          }));
           setRecords(bundle.records);
           setLogs(bundle.logs);
           setDlqMessages(bundle.dlqMessages);
@@ -169,7 +243,23 @@ export default function App() {
         });
     }, settings.autoRefreshMs);
     return () => window.clearInterval(timer);
-  }, [currentUser, graph.id, graph.state, settings.autoRefreshMs]);
+  }, [activeView, currentUser, graph.id, graph.state, settings.autoRefreshMs]);
+
+  const persistGraphImmediate = useCallback(
+    async (nextGraph: PipelineGraph, errorPrefix = 'Failed to save DAG'): Promise<boolean> => {
+      try {
+        const res = await apiClient.savePipeline(nextGraph.id, nextGraph);
+        lastPersistedGraphRef.current = res.graph;
+        setGraph(res.graph);
+        return true;
+      } catch (err) {
+        setGraph(lastPersistedGraphRef.current);
+        showToast(err instanceof Error ? `${errorPrefix}: ${err.message}` : errorPrefix, 'error');
+        return false;
+      }
+    },
+    [showToast]
+  );
 
   const persistGraphDebounced = useCallback(
     (nextGraph: PipelineGraph) => {
@@ -177,12 +267,10 @@ export default function App() {
         window.clearTimeout(saveTimeoutRef.current);
       }
       saveTimeoutRef.current = window.setTimeout(() => {
-        void apiClient.savePipeline(nextGraph.id, nextGraph).catch((err) => {
-          showToast(err instanceof Error ? err.message : 'Failed to save DAG.', 'error');
-        });
+        void persistGraphImmediate(nextGraph, 'Failed to save layout');
       }, 400);
     },
-    [showToast]
+    [persistGraphImmediate]
   );
 
   const canEdit = currentUser?.permissions.includes('pipelines:edit') ?? false;
@@ -233,7 +321,7 @@ export default function App() {
           ...prev,
           nodes: [...prev.nodes, created],
         };
-        void apiClient.savePipeline(next.id, next).catch(() => {});
+        void persistGraphImmediate(next, 'Failed to add node');
         return next;
       });
       setSelectedNodeId(created.id);
@@ -241,7 +329,7 @@ export default function App() {
       setIsInspectorOpen(true);
       showToast(`Added "${created.title}" with typed ports to canvas.`, 'info');
     },
-    [canEdit, graph.nodes.length, showToast]
+    [canEdit, graph.nodes.length, persistGraphImmediate, showToast]
   );
 
   const handleConnectPorts = useCallback(
@@ -270,14 +358,15 @@ export default function App() {
             },
           ],
         };
-        void apiClient.savePipeline(next.id, next).catch((err) => {
-          showToast(err instanceof Error ? err.message : 'Failed to save wire.', 'error');
+        void persistGraphImmediate(next, 'Wire rejected').then((ok) => {
+          if (ok) {
+            showToast(`Connected ${sourcePort.label} → ${targetPort.label} (${dataType}).`);
+          }
         });
         return next;
       });
-      showToast(`Connected ${sourcePort.label} → ${targetPort.label} (${dataType}).`);
     },
-    [canEdit, showToast]
+    [canEdit, persistGraphImmediate, showToast]
   );
 
   const handleDeleteNode = useCallback(
@@ -290,17 +379,18 @@ export default function App() {
           nodes: prev.nodes.filter((n) => n.id !== nodeId),
           edges: prev.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
         };
-        void apiClient.savePipeline(next.id, next).catch(() => {});
+        void persistGraphImmediate(next, 'Failed to remove node').then((ok) => {
+          if (ok && target) {
+            showToast(`Removed "${target.title}" from DAG.`, 'info');
+          }
+        });
         return next;
       });
       if (selectedNodeId === nodeId) {
         setSelectedNodeId(null);
       }
-      if (target) {
-        showToast(`Removed "${target.title}" from DAG.`, 'info');
-      }
     },
-    [canEdit, graph.nodes, selectedNodeId, showToast]
+    [canEdit, graph.nodes, persistGraphImmediate, selectedNodeId, showToast]
   );
 
   const handleDeleteEdge = useCallback(
@@ -311,13 +401,16 @@ export default function App() {
           ...prev,
           edges: prev.edges.filter((e) => e.id !== edgeId),
         };
-        void apiClient.savePipeline(next.id, next).catch(() => {});
+        void persistGraphImmediate(next, 'Failed to remove wire').then((ok) => {
+          if (ok) {
+            showToast('Disconnected stream wire.', 'info');
+          }
+        });
         return next;
       });
       setSelectedEdgeId(null);
-      showToast('Disconnected stream wire.', 'info');
     },
-    [canEdit, showToast]
+    [canEdit, persistGraphImmediate, showToast]
   );
 
   const handleSaveNodeConfig = useCallback(
@@ -344,6 +437,7 @@ export default function App() {
 
       try {
         const res = await apiClient.savePipeline(nextGraph.id, nextGraph);
+        lastPersistedGraphRef.current = res.graph;
         setGraph(res.graph);
         showToast('Node configuration persisted to platform database.');
       } catch (err) {
@@ -362,6 +456,7 @@ export default function App() {
       };
       try {
         const res = await apiClient.savePipeline(nextGraph.id, nextGraph);
+        lastPersistedGraphRef.current = res.graph;
         setGraph(res.graph);
         showToast('Updated node schema contract.');
       } catch (err) {
@@ -374,6 +469,7 @@ export default function App() {
   const handleRunFlow = async () => {
     try {
       const res = await apiClient.setPipelineState(graph.id, 'RUNNING');
+      lastPersistedGraphRef.current = res.graph;
       setGraph(res.graph);
       await loadWorkspaceData();
       showToast('Streaming pipeline state set to RUNNING.');
@@ -385,6 +481,7 @@ export default function App() {
   const handlePauseFlow = async () => {
     try {
       const res = await apiClient.setPipelineState(graph.id, 'PAUSED');
+      lastPersistedGraphRef.current = res.graph;
       setGraph(res.graph);
       await loadWorkspaceData();
       showToast('Pipeline execution paused.', 'info');
@@ -434,6 +531,7 @@ export default function App() {
   const handleResetPipeline = async () => {
     try {
       const res = await apiClient.resetPipeline(graph.id);
+      lastPersistedGraphRef.current = res.graph;
       setGraph(res.graph);
       setSelectedNodeId('spark-agg-1');
       setSelectedEdgeId(null);
@@ -451,9 +549,14 @@ export default function App() {
     currency: string;
     status: string;
     source: string;
+    sourceNodeId?: string;
   }) => {
     try {
       const res = await apiClient.ingestOrderEvent(graph.id, payload);
+      if (res.graph) {
+        lastPersistedGraphRef.current = res.graph;
+        setGraph(res.graph);
+      }
       setRecords(res.records);
       setLogs(res.logs);
       setDlqMessages(res.dlqMessages);
@@ -474,6 +577,10 @@ export default function App() {
   const handleReplayDlq = async (msg: DlqMessage) => {
     try {
       const res = await apiClient.replayDlq(graph.id, msg.id);
+      if (res.graph) {
+        lastPersistedGraphRef.current = res.graph;
+        setGraph(res.graph);
+      }
       setRecords(res.records);
       setLogs(res.logs);
       setDlqMessages(res.dlqMessages);
@@ -487,6 +594,10 @@ export default function App() {
   const handleDiscardDlq = async (id: string) => {
     try {
       const res = await apiClient.discardDlq(graph.id, id);
+      if (res.graph) {
+        lastPersistedGraphRef.current = res.graph;
+        setGraph(res.graph);
+      }
       setDlqMessages(res.dlqMessages);
       setTelemetry(res.telemetry);
       showToast('Discarded quarantined message from DLQ.', 'info');
@@ -495,8 +606,72 @@ export default function App() {
     }
   };
 
+  const handleOpenPipeline = useCallback(
+    (pipelineId: string) => {
+      setActivePipelineId(pipelineId);
+      setActiveView('studio');
+      setActiveNavRail('studio');
+      setSelectedNodeId(null);
+      setSelectedEdgeId(null);
+      if (pipelineId === activePipelineId) {
+        void loadWorkspaceData(pipelineId);
+      }
+    },
+    [activePipelineId, loadWorkspaceData]
+  );
+
+  const handleOpenPipelinesList = useCallback(() => {
+    setActiveView('pipelines');
+    setActiveNavRail('pipelines');
+    void refreshPipelinesList();
+  }, [refreshPipelinesList]);
+
+  const handleCreatePipeline = useCallback(
+    async (payload: {
+      name: string;
+      environment: PipelineEnvironment;
+      cluster: string;
+      template: PipelineTemplateId;
+    }) => {
+      const res = await apiClient.createPipeline(payload);
+      await refreshPipelinesList();
+      setActivePipelineId(res.graph.id);
+      setActiveView('studio');
+      setActiveNavRail('studio');
+      setSelectedNodeId(res.graph.nodes[0]?.id ?? null);
+      setSelectedEdgeId(null);
+      showToast(`Created pipeline "${res.graph.name}" in ${res.graph.environment}.`);
+    },
+    [refreshPipelinesList, showToast]
+  );
+
+  const handleDeletePipeline = useCallback(
+    async (pipelineId: string) => {
+      try {
+        await apiClient.deletePipeline(pipelineId);
+        const listRes = await apiClient.listPipelines();
+        setPipelinesList(listRes.pipelines);
+        if (pipelineId === activePipelineId && listRes.pipelines[0]) {
+          setActivePipelineId(listRes.pipelines[0].id);
+        }
+        showToast('Deleted pipeline from platform database.', 'info');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Failed to delete pipeline.', 'error');
+      }
+    },
+    [activePipelineId, showToast]
+  );
+
   const handleNavRailSelect = (railId: string) => {
     setActiveNavRail(railId);
+    if (railId === 'pipelines') {
+      handleOpenPipelinesList();
+      return;
+    }
+    if (railId === 'studio') {
+      setActiveView('studio');
+      return;
+    }
     if (railId === 'connections') setMgmtModal({ open: true, tab: 'connections' });
     if (railId === 'governance') setMgmtModal({ open: true, tab: 'roles' });
     if (railId === 'schemas') setActiveModal('schema-registry');
@@ -532,6 +707,7 @@ export default function App() {
   const handleLogout = () => {
     setAuthToken(null);
     setCurrentUser(null);
+    void apiClient.logout().catch(() => {});
     void refreshAuthStatus();
   };
 
@@ -561,18 +737,24 @@ export default function App() {
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#FAFAFA] text-[#1F1F1F]">
       <TopHeader
+        activeView={activeView}
         breadcrumb={graph.breadcrumb}
         version={graph.version}
         cluster={graph.cluster}
         executionState={graph.state}
         telemetry={telemetry}
+        alertThresholdPct={settings.alertThresholdPct}
         currentUser={currentUser}
+        onOpenPipelinesList={handleOpenPipelinesList}
         onClusterChange={(cluster) => {
           if (!canEdit) return;
           const next = { ...graph, cluster };
           setGraph(next);
-          void apiClient.savePipeline(next.id, next).catch(() => {});
-          showToast(`Switched active cluster target to ${cluster}.`, 'info');
+          void persistGraphImmediate(next, 'Failed to switch cluster').then((ok) => {
+            if (ok) {
+              showToast(`Switched active cluster target to ${cluster}.`, 'info');
+            }
+          });
         }}
         onRunFlow={handleRunFlow}
         onPauseFlow={handlePauseFlow}
@@ -586,6 +768,7 @@ export default function App() {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <LeftRailAndPalette
           isPaletteOpen={isPaletteOpen}
+          showPaletteDrawer={activeView === 'studio'}
           canEdit={canEdit}
           onTogglePalette={() => setIsPaletteOpen((v) => !v)}
           onAddNodeFromPalette={(kind) => handleAddNode(kind)}
@@ -593,68 +776,93 @@ export default function App() {
           onSelectNavRail={handleNavRailSelect}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <PipelineCanvas
-            nodes={graph.nodes}
-            edges={graph.edges}
-            selectedNodeId={selectedNodeId}
-            selectedEdgeId={selectedEdgeId}
-            executionState={graph.state}
-            showEdgeThroughput={settings.showEdgeThroughput}
-            snapToGrid={settings.snapToGrid}
+        {activeView === 'pipelines' ? (
+          <PipelinesDirectoryView
+            pipelines={pipelinesList}
+            activePipelineId={activePipelineId}
+            loading={pipelinesLoading}
             canEdit={canEdit}
-            onSelectNode={handleSelectNode}
-            onSelectEdge={setSelectedEdgeId}
-            onMoveNode={handleMoveNode}
-            onDropNewNode={handleAddNode}
-            onConnectPorts={handleConnectPorts}
-            onConnectionRejected={(reason) => showToast(reason, 'error')}
-            onDeleteNode={handleDeleteNode}
-            onDeleteEdge={handleDeleteEdge}
-            onInspectDlq={() => {
-              setIsDockOpen(true);
-              setDockTab('DLQ Manager');
+            onRefresh={() => void refreshPipelinesList()}
+            onOpenPipeline={handleOpenPipeline}
+            onCreatePipeline={handleCreatePipeline}
+            onDeletePipeline={handleDeletePipeline}
+            onBackToStudio={() => {
+              setActiveView('studio');
+              setActiveNavRail('studio');
             }}
           />
+        ) : (
+          <>
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+              <PipelineCanvas
+                nodes={graph.nodes}
+                edges={graph.edges}
+                selectedNodeId={selectedNodeId}
+                selectedEdgeId={selectedEdgeId}
+                executionState={graph.state}
+                showEdgeThroughput={settings.showEdgeThroughput}
+                snapToGrid={settings.snapToGrid}
+                canEdit={canEdit}
+                onSelectNode={handleSelectNode}
+                onSelectEdge={setSelectedEdgeId}
+                onMoveNode={handleMoveNode}
+                onDropNewNode={handleAddNode}
+                onConnectPorts={handleConnectPorts}
+                onConnectionRejected={(reason) => showToast(reason, 'error')}
+                onDeleteNode={handleDeleteNode}
+                onDeleteEdge={handleDeleteEdge}
+                onInspectDlq={() => {
+                  setIsDockOpen(true);
+                  setDockTab('DLQ Manager');
+                }}
+              />
 
-          <BottomTelemetryDock
-            isOpen={isDockOpen}
-            activeTab={dockTab}
-            onChangeTab={setDockTab}
-            onToggleOpen={() => setIsDockOpen((v) => !v)}
-            records={records}
-            logs={logs}
-            dlqMessages={dlqMessages}
-            telemetry={telemetry}
-            nodes={graph.nodes}
-            canExecute={canExecute}
-            canReplayDlq={canReplayDlq}
-            onIngestTestEvent={handleIngestTestEvent}
-            onReplayDlq={handleReplayDlq}
-            onDiscardDlq={handleDiscardDlq}
-          />
-        </div>
+              <BottomTelemetryDock
+                isOpen={isDockOpen}
+                activeTab={dockTab}
+                onChangeTab={setDockTab}
+                onToggleOpen={() => setIsDockOpen((v) => !v)}
+                records={records}
+                logs={logs}
+                dlqMessages={dlqMessages}
+                telemetry={telemetry}
+                nodes={graph.nodes}
+                canExecute={canExecute}
+                canReplayDlq={canReplayDlq}
+                onIngestTestEvent={handleIngestTestEvent}
+                onReplayDlq={handleReplayDlq}
+                onDiscardDlq={handleDiscardDlq}
+              />
+            </div>
 
-        <RightInspectorPanel
-          node={selectedNode}
-          connections={connections}
-          isOpen={isInspectorOpen}
-          canEdit={canEdit}
-          onClose={() => setIsInspectorOpen(false)}
-          onSaveConfig={handleSaveNodeConfig}
-          onUpdateSchema={handleUpdateSchema}
-        />
+            <RightInspectorPanel
+              node={selectedNode}
+              connections={connections}
+              isOpen={isInspectorOpen}
+              canEdit={canEdit}
+              onClose={() => setIsInspectorOpen(false)}
+              onSaveConfig={handleSaveNodeConfig}
+              onUpdateSchema={handleUpdateSchema}
+            />
+          </>
+        )}
       </div>
 
       <StudioModals
         modal={activeModal}
         onClose={() => setActiveModal(null)}
         graph={graph}
+        connections={connections}
         telemetry={telemetry}
         dbStatus={dbStatus}
         settings={settings}
         onSaveSettings={(next) => {
           setSettings(next);
+          try {
+            window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // Ignore localStorage quota failures
+          }
           showToast('Updated studio preferences.');
         }}
       />

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { desc, eq } from 'drizzle-orm';
-import { INITIAL_PIPELINE } from '../data/initialPipeline.ts';
+import { desc, eq, sql } from 'drizzle-orm';
+import { INITIAL_PIPELINE, STARTER_PIPELINES } from '../data/initialPipeline.ts';
 import type {
   AuditEvent,
   AuthUser,
@@ -10,6 +10,7 @@ import type {
   ExecutionLogEntry,
   PermissionKey,
   PipelineGraph,
+  PipelineSummary,
   RoleDefinition,
   StackConnection,
   StreamRecord,
@@ -329,7 +330,7 @@ export class ManifoldRepository {
       nextAuditId: 1,
       roles: DEFAULT_ROLES.map((r, idx) => ({ ...r, id: idx + 1 })),
       users: [],
-      pipelines: [INITIAL_PIPELINE],
+      pipelines: STARTER_PIPELINES,
       connections: INITIAL_CONNECTIONS,
       streamRecords: INITIAL_RECORDS,
       dlqMessages: INITIAL_DLQ,
@@ -540,18 +541,46 @@ export class ManifoldRepository {
       );
     }
 
-    const existingPipelines = await db.select().from(pipelines).limit(1);
+    const existingPipelines = await db.select({ id: pipelines.id }).from(pipelines);
     if (existingPipelines.length === 0) {
-      await db.insert(pipelines).values({
-        id: INITIAL_PIPELINE.id,
-        name: INITIAL_PIPELINE.name,
-        environment: INITIAL_PIPELINE.environment,
-        version: INITIAL_PIPELINE.version,
-        cluster: INITIAL_PIPELINE.cluster,
-        state: INITIAL_PIPELINE.state,
-        graphJson: INITIAL_PIPELINE as unknown as Record<string, unknown>,
-        updatedBy: 'system',
-      });
+      await db.insert(pipelines).values(
+        STARTER_PIPELINES.map((p) => ({
+          id: p.id,
+          name: p.name,
+          environment: p.environment,
+          version: p.version,
+          cluster: p.cluster,
+          state: p.state,
+          graphJson: p as unknown as Record<string, unknown>,
+          updatedBy: 'system',
+        }))
+      );
+    } else if (existingPipelines.length === 1 && existingPipelines[0].id === INITIAL_PIPELINE.id) {
+      const deletedAudit = await db
+        .select({ id: auditEvents.id })
+        .from(auditEvents)
+        .where(eq(auditEvents.action, 'PIPELINE_DELETED'))
+        .limit(1);
+      if (deletedAudit.length === 0) {
+        const extraStarters = STARTER_PIPELINES.filter((p) => p.id !== INITIAL_PIPELINE.id);
+        if (extraStarters.length > 0) {
+          await db
+            .insert(pipelines)
+            .values(
+              extraStarters.map((p) => ({
+                id: p.id,
+                name: p.name,
+                environment: p.environment,
+                version: p.version,
+                cluster: p.cluster,
+                state: p.state,
+                graphJson: p as unknown as Record<string, unknown>,
+                updatedBy: 'system',
+              }))
+            )
+            .onConflictDoNothing();
+        }
+      }
     }
 
     const existingConnections = await db.select().from(stackConnections).limit(1);
@@ -634,8 +663,10 @@ export class ManifoldRepository {
   async getUserCount(): Promise<number> {
     if (await this.usePg()) {
       const db = getDrizzleDb()!;
-      const list = await db.select({ id: users.id }).from(users);
-      return list.length;
+      const rows = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(users);
+      return Number(rows[0]?.count ?? 0);
     }
     return this.fallback.users.length;
   }
@@ -827,8 +858,33 @@ export class ManifoldRepository {
     if (await this.usePg()) {
       const db = getDrizzleDb()!;
       await db.update(users).set(patch).where(eq(users.id, userId));
-      const all = await this.listUsers();
-      return all.find((u) => u.id === userId) ?? null;
+      const rows = await db
+        .select({
+          id: users.id,
+          email: users.email,
+          displayName: users.displayName,
+          roleId: users.roleId,
+          isActive: users.isActive,
+          lastLoginAt: users.lastLoginAt,
+          roleName: roles.name,
+          permissions: roles.permissions,
+        })
+        .from(users)
+        .innerJoin(roles, eq(users.roleId, roles.id))
+        .where(eq(users.id, userId))
+        .limit(1);
+      const r = rows[0];
+      if (!r) return null;
+      return {
+        id: r.id,
+        email: r.email,
+        displayName: r.displayName,
+        roleId: r.roleId,
+        roleName: r.roleName,
+        permissions: r.permissions as PermissionKey[],
+        isActive: r.isActive,
+        lastLoginAt: r.lastLoginAt ? r.lastLoginAt.toISOString() : null,
+      };
     }
 
     const user = this.fallback.users.find((u) => u.id === userId);
@@ -837,8 +893,17 @@ export class ManifoldRepository {
     if (patch.isActive !== undefined) user.isActive = patch.isActive;
     if (patch.displayName !== undefined) user.displayName = patch.displayName;
     this.persistFallback();
-    const all = await this.listUsers();
-    return all.find((u) => u.id === userId) ?? null;
+    const role = this.fallback.roles.find((r) => r.id === user.roleId);
+    return {
+      id: user.id,
+      email: user.email,
+      displayName: user.displayName,
+      roleId: user.roleId,
+      roleName: role?.name ?? 'Unknown',
+      permissions: role?.permissions ?? [],
+      isActive: user.isActive,
+      lastLoginAt: user.lastLoginAt,
+    };
   }
 
   // ---- Roles ----
@@ -931,20 +996,133 @@ export class ManifoldRepository {
 
   // ---- Pipelines ----
 
-  async getPipeline(id: string): Promise<PipelineGraph> {
+  async listPipelines(): Promise<PipelineSummary[]> {
+    const envRank = (env: string) => {
+      const lower = env.toLowerCase();
+      if (lower === 'production' || lower === 'prod') return 0;
+      if (lower === 'staging' || lower === 'stg') return 1;
+      if (lower === 'development' || lower === 'dev') return 2;
+      return 3;
+    };
+
+    if (await this.usePg()) {
+      const db = getDrizzleDb()!;
+      const [rows, recordCounts, dlqCounts] = await Promise.all([
+        db.select().from(pipelines),
+        db
+          .select({
+            pipelineId: streamRecords.pipelineId,
+            cnt: sql<number>`count(*)::int`,
+          })
+          .from(streamRecords)
+          .groupBy(streamRecords.pipelineId),
+        db
+          .select({
+            pipelineId: dlqMessages.pipelineId,
+            cnt: sql<number>`count(*)::int`,
+          })
+          .from(dlqMessages)
+          .where(eq(dlqMessages.replayed, false))
+          .groupBy(dlqMessages.pipelineId),
+      ]);
+
+      const recMap = new Map(recordCounts.map((r) => [r.pipelineId, Number(r.cnt)]));
+      const dlqMap = new Map(dlqCounts.map((d) => [d.pipelineId, Number(d.cnt)]));
+
+      return rows
+        .map((row) => {
+          const graph = row.graphJson as unknown as PipelineGraph;
+          return {
+            id: row.id,
+            name: row.name,
+            environment: row.environment,
+            version: row.version,
+            cluster: row.cluster,
+            state: row.state as PipelineSummary['state'],
+            nodeCount: Array.isArray(graph?.nodes) ? graph.nodes.length : 0,
+            edgeCount: Array.isArray(graph?.edges) ? graph.edges.length : 0,
+            recordCount: recMap.get(row.id) ?? 0,
+            dlqCount: dlqMap.get(row.id) ?? 0,
+            updatedBy: row.updatedBy,
+            updatedAt: row.updatedAt.toISOString(),
+          };
+        })
+        .sort(
+          (a, b) =>
+            envRank(a.environment) - envRank(b.environment) ||
+            b.updatedAt.localeCompare(a.updatedAt)
+        );
+    }
+
+    return this.fallback.pipelines
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        environment: p.environment,
+        version: p.version,
+        cluster: p.cluster,
+        state: p.state,
+        nodeCount: p.nodes.length,
+        edgeCount: p.edges.length,
+        recordCount: this.fallback.streamRecords.filter((r) => r.pipelineId === p.id).length,
+        dlqCount: this.fallback.dlqMessages.filter((d) => !d.replayed).length,
+        updatedBy: 'system',
+        updatedAt: p.updatedAt,
+      }))
+      .sort(
+        (a, b) =>
+          envRank(a.environment) - envRank(b.environment) ||
+          b.updatedAt.localeCompare(a.updatedAt)
+      );
+  }
+
+  async findPipeline(id: string): Promise<PipelineGraph | null> {
     if (await this.usePg()) {
       const db = getDrizzleDb()!;
       const rows = await db.select().from(pipelines).where(eq(pipelines.id, id)).limit(1);
       if (rows[0]) {
         return rows[0].graphJson as unknown as PipelineGraph;
       }
+      return null;
     }
-    return this.fallback.pipelines.find((p) => p.id === id) ?? INITIAL_PIPELINE;
+    return this.fallback.pipelines.find((p) => p.id === id) ?? null;
+  }
+
+  async getPipeline(id: string): Promise<PipelineGraph> {
+    const found = await this.findPipeline(id);
+    if (found) return found;
+    return INITIAL_PIPELINE;
+  }
+
+  async deletePipeline(id: string): Promise<boolean> {
+    if (await this.usePg()) {
+      const db = getDrizzleDb()!;
+      const deleted = await db
+        .delete(pipelines)
+        .where(eq(pipelines.id, id))
+        .returning({ id: pipelines.id });
+      if (deleted.length === 0) return false;
+      await Promise.all([
+        db.delete(streamRecords).where(eq(streamRecords.pipelineId, id)),
+        db.delete(dlqMessages).where(eq(dlqMessages.pipelineId, id)),
+        db.delete(executionLogs).where(eq(executionLogs.pipelineId, id)),
+      ]);
+      return true;
+    }
+    const before = this.fallback.pipelines.length;
+    this.fallback.pipelines = this.fallback.pipelines.filter((p) => p.id !== id);
+    if (this.fallback.pipelines.length < before) {
+      this.fallback.streamRecords = this.fallback.streamRecords.filter((r) => r.pipelineId !== id);
+      this.persistFallback();
+      return true;
+    }
+    return false;
   }
 
   async savePipeline(graph: PipelineGraph, updatedBy: string): Promise<PipelineGraph> {
     const nextGraph: PipelineGraph = {
       ...graph,
+      breadcrumb: ['Pipelines', graph.environment, graph.name],
       updatedAt: new Date().toISOString(),
     };
     if (await this.usePg()) {
@@ -1159,8 +1337,11 @@ export class ManifoldRepository {
   async deleteConnection(id: string): Promise<boolean> {
     if (await this.usePg()) {
       const db = getDrizzleDb()!;
-      await db.delete(stackConnections).where(eq(stackConnections.id, id));
-      return true;
+      const deleted = await db
+        .delete(stackConnections)
+        .where(eq(stackConnections.id, id))
+        .returning({ id: stackConnections.id });
+      return deleted.length > 0;
     }
     const before = this.fallback.connections.length;
     this.fallback.connections = this.fallback.connections.filter((c) => c.id !== id);

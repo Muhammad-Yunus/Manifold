@@ -5,6 +5,7 @@ import type {
   PipelineEdge,
   PipelineGraph,
   PipelineNode,
+  PipelineTemplateId,
   SchemaField,
   StudioSettings,
 } from '../types/pipeline';
@@ -309,12 +310,27 @@ export const PALETTE_GROUPS: {
         badgeText: 'DEBEZIUM CDC',
         accentColor: '#2563EB',
         defaultSubtitle: 'public.customers_wal',
-        defaultStatusLabel: 'WAL Ready',
-        defaultStatusTone: 'green',
+        defaultStatusLabel: 'Awaiting Probe',
+        defaultStatusTone: 'neutral',
         inputs: [],
         outputs: [
           { id: 'wal_stream', label: 'wal_events', direction: 'output', dataType: 'CDC_CHANGELOG' },
           { id: 'config_sync', label: 'config_sync', direction: 'output', dataType: 'CONFIG_STREAM' },
+        ],
+      },
+      {
+        kind: 'config-source',
+        category: 'compute',
+        label: 'Rules / Config Broadcast',
+        badgeText: 'CONFIG STREAM',
+        accentColor: '#D97706',
+        defaultSubtitle: 'routing_and_fraud_rules',
+        defaultStatusLabel: 'Broadcast Ready',
+        defaultStatusTone: 'amber',
+        inputs: [],
+        outputs: [
+          { id: 'rules_cfg', label: 'rules_cfg', direction: 'output', dataType: 'CONFIG_STREAM' },
+          { id: 'schema_cfg', label: 'schema_cfg', direction: 'output', dataType: 'CONFIG_STREAM' },
         ],
       },
     ],
@@ -404,20 +420,19 @@ export const INITIAL_PIPELINE: PipelineGraph = {
       badgeText: 'LOG STREAM',
       accentColor: '#7C3AED',
       position: { x: 32, y: 72 },
-      statusLabel: 'Connected',
-      statusTone: 'green',
+      statusLabel: 'UNCONFIGURED',
+      statusTone: 'amber',
       inputs: [],
       outputs: [
         { id: 'raw_events', label: 'raw_events', direction: 'output', dataType: 'RAW_EVENTS' },
         { id: 'decode_dlq', label: 'decode_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
       ],
       metrics: {
-        primaryRateLabel: '0 msg/s',
+        primaryRateLabel: '0 events',
         primaryRateValue: 0,
-        primaryRateUnit: 'msg/s',
+        primaryRateUnit: 'events',
         secondaryMetricLabel: 'Topic',
         secondaryMetricValue: 'orders.ecom.prod',
-        latencyMs: 4.2,
       },
       config: {
         trigger: 'Continuous (Low-latency)',
@@ -443,20 +458,19 @@ export const INITIAL_PIPELINE: PipelineGraph = {
       badgeText: 'MESSAGE QUEUE',
       accentColor: '#EA580C',
       position: { x: 32, y: 312 },
-      statusLabel: 'Active',
-      statusTone: 'green',
+      statusLabel: 'UNCONFIGURED',
+      statusTone: 'amber',
       inputs: [],
       outputs: [
         { id: 'raw_events', label: 'raw_events', direction: 'output', dataType: 'RAW_EVENTS' },
         { id: 'decode_dlq', label: 'decode_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
       ],
       metrics: {
-        primaryRateLabel: '0 msg/s',
+        primaryRateLabel: '0 events',
         primaryRateValue: 0,
-        primaryRateUnit: 'msg/s',
+        primaryRateUnit: 'events',
         secondaryMetricLabel: 'Queue',
-        secondaryMetricValue: 'Unacked: 0',
-        latencyMs: 5.1,
+        secondaryMetricValue: 'partner_order_events',
       },
       config: {
         trigger: 'AMQP Prefetch (2500)',
@@ -511,12 +525,11 @@ export const INITIAL_PIPELINE: PipelineGraph = {
         { id: 'unified_out', label: 'unified_stream', direction: 'output', dataType: 'RAW_EVENTS' },
       ],
       metrics: {
-        primaryRateLabel: '0 msg/s',
+        primaryRateLabel: '0 events',
         primaryRateValue: 0,
-        primaryRateUnit: 'msg/s',
+        primaryRateUnit: 'events',
         secondaryMetricLabel: 'Inputs',
         secondaryMetricValue: '2 streams',
-        latencyMs: 1.4,
       },
       config: {
         trigger: 'Micro-batch (2s interval)',
@@ -563,12 +576,11 @@ export const INITIAL_PIPELINE: PipelineGraph = {
         { id: 'rejected_dlq', label: 'rejected_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
       ],
       metrics: {
-        primaryRateLabel: '0 msg/s',
+        primaryRateLabel: '0 validated',
         primaryRateValue: 0,
-        primaryRateUnit: 'msg/s',
+        primaryRateUnit: 'validated',
         secondaryMetricLabel: 'Rejected',
-        secondaryMetricValue: '0 rejected',
-        latencyMs: 2.1,
+        secondaryMetricValue: '0 quarantined',
         errorCountPerSec: 0,
       },
       config: {
@@ -593,8 +605,8 @@ export const INITIAL_PIPELINE: PipelineGraph = {
       badgeText: 'STATEFUL COMPUTE',
       accentColor: '#6B4CE6',
       position: { x: 868, y: 74 },
-      statusLabel: 'Running (Spark K8s)',
-      statusTone: 'blue',
+      statusLabel: 'UNCONFIGURED',
+      statusTone: 'amber',
       inputs: [
         {
           id: 'records_in',
@@ -617,12 +629,11 @@ export const INITIAL_PIPELINE: PipelineGraph = {
         { id: 'late_dlq', label: 'late_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
       ],
       metrics: {
-        primaryRateLabel: '0 msg/s',
+        primaryRateLabel: '0 records',
         primaryRateValue: 0,
-        primaryRateUnit: 'msg/s',
+        primaryRateUnit: 'records',
         secondaryMetricLabel: 'Window',
         secondaryMetricValue: 'Window: 5m sliding | Watermark: 10m',
-        latencyMs: 14,
       },
       config: {
         trigger: 'Micro-batch (2s interval)',
@@ -701,8 +712,8 @@ export const INITIAL_PIPELINE: PipelineGraph = {
       badgeText: 'RELATIONAL STORE',
       accentColor: '#2563EB',
       position: { x: 1188, y: 42 },
-      statusLabel: 'Synced',
-      statusTone: 'green',
+      statusLabel: 'UNCONFIGURED',
+      statusTone: 'amber',
       inputs: [
         {
           id: 'upsert_in',
@@ -716,12 +727,11 @@ export const INITIAL_PIPELINE: PipelineGraph = {
         { id: 'write_dlq', label: 'write_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
       ],
       metrics: {
-        primaryRateLabel: '0 rows/s',
+        primaryRateLabel: '0 rows',
         primaryRateValue: 0,
-        primaryRateUnit: 'rows/s',
+        primaryRateUnit: 'rows',
         secondaryMetricLabel: 'Mode',
         secondaryMetricValue: 'UPSERT ON CONFLICT',
-        latencyMs: 3.2,
       },
       config: {
         trigger: 'Micro-batch (2s interval)',
@@ -751,8 +761,8 @@ export const INITIAL_PIPELINE: PipelineGraph = {
       badgeText: 'SEARCH INDEX',
       accentColor: '#0891B2',
       position: { x: 1188, y: 244 },
-      statusLabel: 'Synced',
-      statusTone: 'green',
+      statusLabel: 'UNCONFIGURED',
+      statusTone: 'amber',
       inputs: [
         {
           id: 'bulk_in',
@@ -766,12 +776,11 @@ export const INITIAL_PIPELINE: PipelineGraph = {
         { id: 'bulk_dlq', label: 'bulk_dlq', direction: 'output', dataType: 'DLQ_ERRORS' },
       ],
       metrics: {
-        primaryRateLabel: '0 docs/s',
+        primaryRateLabel: '0 docs',
         primaryRateValue: 0,
-        primaryRateUnit: 'docs/s',
+        primaryRateUnit: 'docs',
         secondaryMetricLabel: 'Mode',
         secondaryMetricValue: 'Bulk Write',
-        latencyMs: 4.1,
       },
       config: {
         trigger: 'Bulk Flush (5MB / 1s)',
@@ -981,12 +990,11 @@ export function createNodeFromPalette(
     outputs: template.outputs.map((p) => ({ ...p })),
     hasActionButton: isDlq ? 'Inspect / Replay' : undefined,
     metrics: {
-      primaryRateLabel: isDlq ? '0 quarantined' : isSink ? '0 rows/s' : '0 msg/s',
+      primaryRateLabel: isDlq ? '0 quarantined' : isSink ? '0 rows' : '0 events',
       primaryRateValue: 0,
-      primaryRateUnit: isDlq ? 'quarantined' : isSink ? 'rows/s' : 'msg/s',
+      primaryRateUnit: isDlq ? 'quarantined' : isSink ? 'rows' : 'events',
       secondaryMetricLabel: 'Mode',
       secondaryMetricValue: isSink ? 'Batch Ready' : 'Ready',
-      latencyMs: 0,
     },
     config: {
       trigger: 'Micro-batch (2s interval)',
@@ -999,10 +1007,336 @@ export function createNodeFromPalette(
       sqlExpression:
         kind === 'pyspark-sql' || kind === 'spark-streaming'
           ? 'SELECT customer_id, count(*) AS events\nFROM stream\nGROUP BY customer_id, window'
-          : `-- ${template.label} configuration\nCONNECT "${template.defaultSubtitle}";`,
+          : kind === 'config-source'
+            ? '-- Broadcast dynamic routing & fraud thresholds\nBROADCAST CONFIG "routing_and_fraud_rules"\nSET max_amount_usd = 25000, strict_avro = true;'
+            : `-- ${template.label} configuration\nCONNECT "${template.defaultSubtitle}";`,
       clusterTarget: 'k8s-spark-cluster-02',
+      topicOrTable: template.defaultSubtitle,
       parallelism: 4,
     },
     schema: ORDER_V2_SCHEMA,
   };
 }
+
+export function buildStarterPipelineGraph(input: {
+  id: string;
+  name: string;
+  environment: string;
+  cluster: string;
+  template: PipelineTemplateId;
+}): PipelineGraph {
+  const nowIso = new Date().toISOString();
+  const breadcrumb = ['Pipelines', input.environment, input.name];
+
+  if (input.template === 'ecom-flow') {
+    return {
+      ...INITIAL_PIPELINE,
+      id: input.id,
+      name: input.name,
+      environment: input.environment,
+      breadcrumb,
+      cluster: input.cluster,
+      state: 'PAUSED',
+      version: 'v1.0.0',
+      updatedAt: nowIso,
+    };
+  }
+
+  if (input.template === 'fraud-scoring') {
+    const kafkaSrc = {
+      ...createNodeFromPalette('kafka-consumer', { x: 48, y: 140 }),
+      id: `${input.id}-kafka-src`,
+      subtitle: 'payments.auth.events',
+      config: {
+        ...createNodeFromPalette('kafka-consumer', { x: 48, y: 140 }).config,
+        topicOrTable: 'payments.auth.events',
+        connectionId: 'conn-kafka-prod',
+        sqlExpression:
+          'SUBSCRIBE TOPIC "payments.auth.events"\nWITH (startingOffsets = "latest");',
+      },
+    };
+    const validator = {
+      ...createNodeFromPalette('schema-validator', { x: 340, y: 140 }),
+      id: `${input.id}-validator`,
+      subtitle: 'payment_v1_schema',
+    };
+    const spark = {
+      ...createNodeFromPalette('spark-streaming', { x: 640, y: 80 }),
+      id: `${input.id}-spark`,
+      subtitle: 'Fraud Velocity Scoring',
+      config: {
+        ...createNodeFromPalette('spark-streaming', { x: 640, y: 80 }).config,
+        connectionId: 'conn-spark-prod',
+        sqlExpression:
+          'SELECT customer_id, count(*) AS tx_count, sum(total_amount) AS risk_spend\nFROM stream\nWHERE total_amount > 0\nGROUP BY customer_id, window(order_timestamp, "5 minutes")',
+      },
+    };
+    const dlq = {
+      ...createNodeFromPalette('dlq', { x: 640, y: 340 }),
+      id: `${input.id}-dlq`,
+      subtitle: 'payments-dlq-quarantine',
+    };
+    const kafkaOut = {
+      ...createNodeFromPalette('kafka-producer', { x: 960, y: 40 }),
+      id: `${input.id}-kafka-out`,
+      subtitle: 'payments.risk.alerts',
+      config: {
+        ...createNodeFromPalette('kafka-producer', { x: 960, y: 40 }).config,
+        topicOrTable: 'payments.risk.alerts',
+        connectionId: 'conn-kafka-prod',
+      },
+    };
+    const pgOut = {
+      ...createNodeFromPalette('postgres-upsert', { x: 960, y: 230 }),
+      id: `${input.id}-pg-out`,
+      subtitle: 'public.fraud_alerts',
+      config: {
+        ...createNodeFromPalette('postgres-upsert', { x: 960, y: 230 }).config,
+        topicOrTable: 'public.fraud_alerts',
+        connectionId: 'conn-postgres-prod',
+      },
+    };
+
+    return {
+      id: input.id,
+      name: input.name,
+      environment: input.environment,
+      breadcrumb,
+      version: 'v1.2.0',
+      cluster: input.cluster,
+      state: 'RUNNING',
+      updatedAt: nowIso,
+      nodes: [kafkaSrc, validator, spark, dlq, kafkaOut, pgOut],
+      edges: [
+        {
+          id: `${input.id}-e1`,
+          source: kafkaSrc.id,
+          sourcePortId: 'raw_events',
+          target: validator.id,
+          targetPortId: 'raw_in',
+          dataType: 'RAW_EVENTS',
+          throughputLabel: 'RAW',
+          ratePerSec: 0,
+          variant: 'normal',
+          animated: true,
+        },
+        {
+          id: `${input.id}-e2`,
+          source: validator.id,
+          sourcePortId: 'valid_out',
+          target: spark.id,
+          targetPortId: 'records_in',
+          dataType: 'VALIDATED_RECORDS',
+          throughputLabel: 'VALID',
+          ratePerSec: 0,
+          variant: 'normal',
+          animated: true,
+        },
+        {
+          id: `${input.id}-e3`,
+          source: validator.id,
+          sourcePortId: 'rejected_dlq',
+          target: dlq.id,
+          targetPortId: 'quarantine_in',
+          dataType: 'DLQ_ERRORS',
+          throughputLabel: 'DLQ',
+          ratePerSec: 0,
+          variant: 'error',
+          animated: true,
+        },
+        {
+          id: `${input.id}-e4`,
+          source: spark.id,
+          sourcePortId: 'enriched_events',
+          target: kafkaOut.id,
+          targetPortId: 'events_in',
+          dataType: 'VALIDATED_RECORDS',
+          throughputLabel: 'VALID',
+          ratePerSec: 0,
+          variant: 'normal',
+          animated: true,
+        },
+        {
+          id: `${input.id}-e5`,
+          source: spark.id,
+          sourcePortId: 'agg_metrics',
+          target: pgOut.id,
+          targetPortId: 'upsert_in',
+          dataType: 'AGGREGATED_METRICS',
+          throughputLabel: 'AGG',
+          ratePerSec: 0,
+          variant: 'normal',
+          animated: true,
+        },
+      ],
+    };
+  }
+
+  if (input.template === 'cdc-sync') {
+    const pgCdc = {
+      ...createNodeFromPalette('postgres-cdc', { x: 60, y: 150 }),
+      id: `${input.id}-pg-cdc`,
+      subtitle: 'public.orders_wal',
+      config: {
+        ...createNodeFromPalette('postgres-cdc', { x: 60, y: 150 }).config,
+        topicOrTable: 'public.orders_wal',
+        connectionId: 'conn-postgres-prod',
+      },
+    };
+    const pyspark = {
+      ...createNodeFromPalette('pyspark-sql', { x: 380, y: 150 }),
+      id: `${input.id}-pyspark`,
+      subtitle: 'cdc_denormalizer',
+      config: {
+        ...createNodeFromPalette('pyspark-sql', { x: 380, y: 150 }).config,
+        connectionId: 'conn-spark-prod',
+        sqlExpression:
+          'SELECT order_id, customer_id, total_amount, currency, status\nFROM wal_events\nWHERE op IN ("c", "u");',
+      },
+    };
+    const esOut = {
+      ...createNodeFromPalette('elasticsearch-bulk', { x: 720, y: 70 }),
+      id: `${input.id}-es-out`,
+      subtitle: 'orders-search-dev',
+      config: {
+        ...createNodeFromPalette('elasticsearch-bulk', { x: 720, y: 70 }).config,
+        indexTemplate: 'orders-search-dev',
+        topicOrTable: 'orders-search-dev',
+        connectionId: 'conn-elastic-prod',
+      },
+    };
+    const rmqOut = {
+      ...createNodeFromPalette('rabbitmq-publish', { x: 720, y: 250 }),
+      id: `${input.id}-rmq-out`,
+      subtitle: 'cdc.sync.notifications',
+      config: {
+        ...createNodeFromPalette('rabbitmq-publish', { x: 720, y: 250 }).config,
+        topicOrTable: 'cdc.sync.notifications',
+        connectionId: 'conn-rabbitmq-prod',
+      },
+    };
+
+    return {
+      id: input.id,
+      name: input.name,
+      environment: input.environment,
+      breadcrumb,
+      version: 'v0.9.4',
+      cluster: input.cluster,
+      state: 'PAUSED',
+      updatedAt: nowIso,
+      nodes: [pgCdc, pyspark, esOut, rmqOut],
+      edges: [
+        {
+          id: `${input.id}-e1`,
+          source: pgCdc.id,
+          sourcePortId: 'wal_stream',
+          target: pyspark.id,
+          targetPortId: 'df_in',
+          dataType: 'CDC_CHANGELOG',
+          throughputLabel: 'CDC',
+          ratePerSec: 0,
+          variant: 'normal',
+          animated: false,
+        },
+        {
+          id: `${input.id}-e2`,
+          source: pyspark.id,
+          sourcePortId: 'df_out',
+          target: esOut.id,
+          targetPortId: 'bulk_in',
+          dataType: 'VALIDATED_RECORDS',
+          throughputLabel: 'VALID',
+          ratePerSec: 0,
+          variant: 'normal',
+          animated: false,
+        },
+        {
+          id: `${input.id}-e3`,
+          source: pyspark.id,
+          sourcePortId: 'df_out',
+          target: rmqOut.id,
+          targetPortId: 'messages_in',
+          dataType: 'VALIDATED_RECORDS',
+          throughputLabel: 'VALID',
+          ratePerSec: 0,
+          variant: 'normal',
+          animated: false,
+        },
+      ],
+    };
+  }
+
+  // 'blank': minimal 2-node starter canvas (Kafka Consumer -> PostgreSQL Upsert)
+  const src = {
+    ...createNodeFromPalette('kafka-consumer', { x: 80, y: 160 }),
+    id: `${input.id}-src`,
+    subtitle: 'events.stream.in',
+  };
+  const validator = {
+    ...createNodeFromPalette('schema-validator', { x: 380, y: 160 }),
+    id: `${input.id}-val`,
+    subtitle: 'order_v2_schema',
+  };
+  const sink = {
+    ...createNodeFromPalette('postgres-upsert', { x: 690, y: 160 }),
+    id: `${input.id}-sink`,
+    subtitle: 'public.orders_summary',
+  };
+
+  return {
+    id: input.id,
+    name: input.name,
+    environment: input.environment,
+    breadcrumb,
+    version: 'v0.1.0',
+    cluster: input.cluster,
+    state: 'PAUSED',
+    updatedAt: nowIso,
+    nodes: [src, validator, sink],
+    edges: [
+      {
+        id: `${input.id}-e1`,
+        source: src.id,
+        sourcePortId: 'raw_events',
+        target: validator.id,
+        targetPortId: 'raw_in',
+        dataType: 'RAW_EVENTS',
+        throughputLabel: 'RAW',
+        ratePerSec: 0,
+        variant: 'normal',
+        animated: false,
+      },
+      {
+        id: `${input.id}-e2`,
+        source: validator.id,
+        sourcePortId: 'valid_out',
+        target: sink.id,
+        targetPortId: 'upsert_in',
+        dataType: 'VALIDATED_RECORDS',
+        throughputLabel: 'VALID',
+        ratePerSec: 0,
+        variant: 'normal',
+        animated: false,
+      },
+    ],
+  };
+}
+
+export const STARTER_PIPELINES: PipelineGraph[] = [
+  INITIAL_PIPELINE,
+  buildStarterPipelineGraph({
+    id: 'payment-fraud-flow-stg',
+    name: 'Payment Risk & Fraud Scoring [STG]',
+    environment: 'Staging',
+    cluster: '[Staging-EKS-West]',
+    template: 'fraud-scoring',
+  }),
+  buildStarterPipelineGraph({
+    id: 'cdc-customer-sync-dev',
+    name: 'CDC Customer Sync Sandbox [DEV]',
+    environment: 'Development',
+    cluster: '[Dev-Local-Minikube]',
+    template: 'cdc-sync',
+  }),
+];

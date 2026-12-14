@@ -401,36 +401,39 @@ export const PipelineCanvas: React.FC<PipelineCanvasProps> = ({
                   }}
                 />
 
-                {showEdgeThroughput && (
-                  <g
-                    transform={`translate(${midX}, ${midY})`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectEdge(edge.id);
-                      onSelectNode(null);
-                    }}
-                  >
-                    <rect
-                      x="-38"
-                      y="-10"
-                      width="76"
-                      height="20"
-                      rx="4"
-                      fill="#FFFFFF"
-                      stroke={isHighlighted ? meta.color : '#DCD9E6'}
-                      strokeWidth={isHighlighted ? '1.4' : '1'}
-                    />
-                    <text
-                      x="0"
-                      y="3.5"
-                      textAnchor="middle"
-                      className="font-mono text-[9.5px] font-semibold tabular-nums"
-                      fill={meta.color}
+                {showEdgeThroughput && (() => {
+                  const pillW = Math.max(76, edge.throughputLabel.length * 6.4 + 14);
+                  return (
+                    <g
+                      transform={`translate(${midX}, ${midY})`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectEdge(edge.id);
+                        onSelectNode(null);
+                      }}
                     >
-                      {edge.throughputLabel}
-                    </text>
-                  </g>
-                )}
+                      <rect
+                        x={-pillW / 2}
+                        y="-10"
+                        width={pillW}
+                        height="20"
+                        rx="4"
+                        fill="#FFFFFF"
+                        stroke={isHighlighted ? meta.color : '#DCD9E6'}
+                        strokeWidth={isHighlighted ? '1.4' : '1'}
+                      />
+                      <text
+                        x="0"
+                        y="3.5"
+                        textAnchor="middle"
+                        className="font-mono text-[9.5px] font-semibold tabular-nums"
+                        fill={meta.color}
+                      >
+                        {edge.throughputLabel}
+                      </text>
+                    </g>
+                  );
+                })()}
               </g>
             );
           })}
@@ -557,10 +560,22 @@ export const PipelineCanvas: React.FC<PipelineCanvasProps> = ({
                 ) : isDlq ? (
                   <div className="mt-2 space-y-1.5">
                     <div className="flex items-center justify-between text-[10.5px]">
-                      <span className="rounded-[4px] bg-[#FEF2F2] px-1.5 py-0.5 font-medium text-[#DC2626] tabular-nums">
+                      <span
+                        className={`rounded-[4px] px-1.5 py-0.5 font-medium tabular-nums ${
+                          node.statusTone === 'red'
+                            ? 'bg-[#FEF2F2] text-[#DC2626]'
+                            : 'bg-[#ECFDF5] text-[#15803D]'
+                        }`}
+                      >
                         {node.metrics.primaryRateLabel}
                       </span>
-                      <span className="font-medium text-[#DC2626]">{node.statusLabel}</span>
+                      <span
+                        className={`font-medium ${
+                          node.statusTone === 'red' ? 'text-[#DC2626]' : 'text-[#15803D]'
+                        }`}
+                      >
+                        {node.statusLabel}
+                      </span>
                     </div>
                     <button
                       type="button"
@@ -575,13 +590,28 @@ export const PipelineCanvas: React.FC<PipelineCanvasProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                    <span className="rounded-[4px] bg-[#F4F3F8] px-1.5 py-0.5 font-mono font-medium text-[#2A2835] tabular-nums">
-                      {node.metrics.primaryRateLabel}
-                    </span>
-                    {node.metrics.latencyMs !== undefined && node.metrics.latencyMs > 0 && (
-                      <span className="rounded-[4px] bg-[#F4F3F8] px-1.5 py-0.5 font-mono text-[#5C5C5C] tabular-nums">
-                        {node.metrics.latencyMs}ms
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
+                    <div className="flex items-center gap-1">
+                      <span className="rounded-[4px] bg-[#F4F3F8] px-1.5 py-0.5 font-mono font-medium text-[#2A2835] tabular-nums">
+                        {node.metrics.primaryRateLabel}
+                      </span>
+                      {node.metrics.latencyMs !== undefined && node.metrics.latencyMs > 0 && (
+                        <span className="rounded-[4px] bg-[#F4F3F8] px-1.5 py-0.5 font-mono text-[#5C5C5C] tabular-nums">
+                          {node.metrics.latencyMs}ms
+                        </span>
+                      )}
+                    </div>
+                    {node.config.connectionId && (
+                      <span
+                        className={`rounded-[4px] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold ${
+                          node.statusTone === 'green'
+                            ? 'bg-[#ECFDF5] text-[#15803D]'
+                            : node.statusTone === 'red'
+                              ? 'bg-[#FEF2F2] text-[#DC2626]'
+                              : 'bg-[#FFFBEB] text-[#B45309]'
+                        }`}
+                      >
+                        {node.statusLabel}
                       </span>
                     )}
                   </div>

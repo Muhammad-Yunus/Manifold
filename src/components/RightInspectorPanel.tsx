@@ -225,13 +225,35 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
                     className={
                       boundConnection.healthStatus === 'CONNECTED'
                         ? 'font-semibold text-[#15803D]'
-                        : 'font-semibold text-[#D97706]'
+                        : boundConnection.healthStatus === 'UNREACHABLE'
+                          ? 'font-semibold text-[#DC2626]'
+                          : 'font-semibold text-[#B45309]'
                     }
                   >
                     {boundConnection.healthStatus}
                   </span>
                 </div>
               )}
+            </div>
+
+            {/* Resource Target (Topic / Queue / Table / Index) */}
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold text-[#242424]">
+                Topic / Queue / Table / Index
+              </label>
+              <input
+                type="text"
+                readOnly={!canEdit}
+                value={draft.topicOrTable ?? draft.indexTemplate ?? node.subtitle}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    topicOrTable: e.target.value,
+                    ...(draft.indexTemplate !== undefined ? { indexTemplate: e.target.value } : {}),
+                  })
+                }
+                className="h-8 w-full rounded-[4px] border border-[#D4D0E0] bg-white px-2.5 font-mono text-[12px] text-[#1F1F1F] focus:border-[#6B4CE6] focus:outline-none read-only:bg-[#F5F3FA]"
+              />
             </div>
 
             {/* Trigger */}
@@ -515,14 +537,26 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="rounded-[6px] border border-[#E2DFEC] p-2.5">
-              <div className="text-[11px] text-[#66617B]">Latency</div>
+              <div className="text-[11px] text-[#66617B]">Probe Latency</div>
               <div className="mt-0.5 font-mono text-[14px] font-semibold text-[#1F1F1F] tabular-nums">
-                {node.metrics.latencyMs ?? 0} ms
+                {node.metrics.latencyMs !== undefined && node.metrics.latencyMs > 0
+                  ? `${node.metrics.latencyMs} ms`
+                  : 'Unprobed'}
               </div>
             </div>
             <div className="rounded-[6px] border border-[#E2DFEC] p-2.5">
               <div className="text-[11px] text-[#66617B]">Connector State</div>
-              <div className="mt-0.5 text-[13px] font-semibold text-[#15803D]">
+              <div
+                className={`mt-0.5 text-[13px] font-semibold ${
+                  (boundConnection?.healthStatus ?? node.statusLabel) === 'CONNECTED' ||
+                  node.statusTone === 'green'
+                    ? 'text-[#15803D]'
+                    : (boundConnection?.healthStatus ?? node.statusLabel) === 'UNREACHABLE' ||
+                        node.statusTone === 'red'
+                      ? 'text-[#DC2626]'
+                      : 'text-[#B45309]'
+                }`}
+              >
                 {boundConnection?.healthStatus ?? node.statusLabel}
               </div>
             </div>

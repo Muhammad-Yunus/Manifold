@@ -17,6 +17,7 @@ export type NodeKind =
   | 'postgres-upsert'
   | 'elasticsearch-bulk'
   | 'postgres-cdc'
+  | 'config-source'
   | 'dlq'
   | 'live-tap';
 
@@ -130,6 +131,25 @@ export interface PipelineGraph {
   state: PipelineExecutionState;
   nodes: PipelineNode[];
   edges: PipelineEdge[];
+  updatedAt: string;
+}
+
+export type PipelineEnvironment = 'Production' | 'Staging' | 'Development';
+
+export type PipelineTemplateId = 'blank' | 'ecom-flow' | 'fraud-scoring' | 'cdc-sync';
+
+export interface PipelineSummary {
+  id: string;
+  name: string;
+  environment: string;
+  version: string;
+  cluster: string;
+  state: PipelineExecutionState;
+  nodeCount: number;
+  edgeCount: number;
+  recordCount: number;
+  dlqCount: number;
+  updatedBy: string;
   updatedAt: string;
 }
 

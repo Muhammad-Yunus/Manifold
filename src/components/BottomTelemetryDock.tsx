@@ -33,6 +33,7 @@ interface BottomTelemetryDockProps {
     currency: string;
     status: string;
     source: string;
+    sourceNodeId?: string;
   }) => Promise<void>;
   onReplayDlq: (msg: DlqMessage) => void;
   onDiscardDlq: (id: string) => void;
@@ -90,6 +91,25 @@ export const BottomTelemetryDock: React.FC<BottomTelemetryDockProps> = ({
   const [currencyInput, setCurrencyInput] = useState('USD');
   const [submitting, setSubmitting] = useState(false);
 
+  const sourceNodes = useMemo(
+    () =>
+      nodes.filter(
+        (n) =>
+          n.inputs.length === 0 &&
+          (n.kind === 'kafka-consumer' ||
+            n.kind === 'rabbitmq-ingest' ||
+            n.kind === 'postgres-cdc')
+      ),
+    [nodes]
+  );
+
+  const [selectedSourceId, setSelectedSourceId] = useState<string>('');
+
+  const activeSourceNode = useMemo(() => {
+    if (sourceNodes.length === 0) return null;
+    return sourceNodes.find((n) => n.id === selectedSourceId) ?? sourceNodes[0];
+  }, [sourceNodes, selectedSourceId]);
+
   const throughputSvg = useMemo(
     () => buildSparklinePoints(telemetry.throughputSeries, 300, 62, 4),
     [telemetry.throughputSeries]
@@ -110,13 +130,18 @@ export const BottomTelemetryDock: React.FC<BottomTelemetryDockProps> = ({
     if (!canExecute) return;
     setSubmitting(true);
     try {
+      const sourceTopic =
+        activeSourceNode?.config.topicOrTable ||
+        activeSourceNode?.subtitle ||
+        'orders.ecom.prod';
       await onIngestTestEvent({
         order_id: orderIdInput,
         customer_id: custIdInput,
         total_amount: amountInput,
         currency: currencyInput,
         status: 'SUCCESS',
-        source: 'orders.ecom.prod',
+        source: sourceTopic,
+        sourceNodeId: activeSourceNode?.id,
       });
       const numMatch = orderIdInput.match(/(\d+)$/);
       if (numMatch) {
@@ -257,12 +282,26 @@ export const BottomTelemetryDock: React.FC<BottomTelemetryDockProps> = ({
                   className="flex flex-wrap items-center gap-1.5 border-b border-[#EAE8F0] bg-[#FAF9FE] px-2.5 py-1.5 text-[11px]"
                 >
                   <span className="font-semibold text-[#4A2FC5]">Ingest Event:</span>
+                  {sourceNodes.length > 0 && (
+                    <select
+                      aria-label="Source Node"
+                      value={activeSourceNode?.id ?? ''}
+                      onChange={(e) => setSelectedSourceId(e.target.value)}
+                      className="h-6 max-w-40 rounded-[3px] border border-[#D4D0E0] bg-white px-1.5 font-mono text-[10.5px] text-[#1F1F1F]"
+                    >
+                      {sourceNodes.map((src) => (
+                        <option key={src.id} value={src.id}>
+                          {src.title.split(' ')[0]}: {src.config.topicOrTable || src.subtitle}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <input
                     value={orderIdInput}
                     onChange={(e) => setOrderIdInput(e.target.value)}
                     placeholder="order_id"
                     aria-label="Order ID"
-                    className="h-6 w-24 rounded-[3px] border border-[#D4D0E0] bg-white px-1.5 font-mono text-[11px]"
+                    className="h-6 w-22 rounded-[3px] border border-[#D4D0E0] bg-white px-1.5 font-mono text-[11px]"
                   />
                   <input
                     value={custIdInput}
@@ -320,7 +359,8 @@ export const BottomTelemetryDock: React.FC<BottomTelemetryDockProps> = ({
                           {row.customer_id}
                         </td>
                         <td className="px-3 py-1.5 font-mono text-[11.5px] text-[#1F1F1F] tabular-nums">
-                          ${row.total_amount.toFixed(2)}
+                          {row.total_amount.toFixed(2)}{' '}
+                          <span className="text-[10px] text-[#66617B]">{row.currency || 'USD'}</span>
                         </td>
                         <td className="px-3 py-1.5 font-mono text-[11px] font-semibold">
                           <span
@@ -386,24 +426,34 @@ export const BottomTelemetryDock: React.FC<BottomTelemetryDockProps> = ({
                     {dlqMessages.length}
                   </span>
                 </div>
-                <div className="mt-1 text-[10.5px] text-[#767676]">
-                  {telemetry.uptimeLabel}
+                <div className="mt-1 flex items-center justify-between text-[10.5px] text-[#767676]">
+                  <span>Probe Latency</span>
+                  <span className="font-mono font-medium text-[#1F1F1F] tabular-nums">
+                    {telemetry.latencyMs > 0 ? `${telemetry.latencyMs}ms` : 'Unprobed'}
+                  </span>
                 </div>
               </div>
 
               <div className="flex flex-1 flex-col justify-center gap-1.5 rounded-[6px] border border-[#E2DFEC] bg-[#FCFBFE] px-3 py-2">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#5C5C5C]">Probe Latency</span>
+                  <span className="text-[#5C5C5C]">Stack Health</span>
                   <span className="font-mono text-[11px] font-semibold text-[#1F1F1F] tabular-nums">
-                    {telemetry.latencyMs > 0 ? `${telemetry.latencyMs}ms` : 'Unprobed'}
+                    {telemetry.sparkCpuPct}%
                   </span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E8E5F2]">
                   <div
                     style={{ width: `${telemetry.sparkCpuPct}%` }}
-                    className="h-full rounded-full bg-[#6B4CE6] transition-all duration-300"
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      telemetry.sparkCpuPct === 100
+                        ? 'bg-[#16A34A]'
+                        : telemetry.sparkCpuPct > 0
+                          ? 'bg-[#6B4CE6]'
+                          : 'bg-[#CBD5E1]'
+                    }`}
                   />
                 </div>
+                <div className="text-[10px] text-[#767676]">{telemetry.uptimeLabel}</div>
               </div>
             </div>
           </div>
@@ -440,30 +490,44 @@ export const BottomTelemetryDock: React.FC<BottomTelemetryDockProps> = ({
 
         {activeTab === 'Metrics & Latency' && (
           <div className="grid h-full grid-cols-2 gap-2.5 overflow-y-auto pr-1 md:grid-cols-4">
-            {nodes.map((node) => (
-              <div
-                key={node.id}
-                className="flex flex-col justify-between rounded-[6px] border border-[#E2DFEC] bg-[#FCFBFE] p-2.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-[12px] font-semibold text-[#1F1F1F]">
-                    {node.title}
-                  </span>
-                  <span className="font-mono text-[10.5px] text-[#6B4CE6] tabular-nums">
-                    {node.metrics.latencyMs ?? 0}ms
-                  </span>
+            {nodes.map((node) => {
+              const toneClass =
+                node.statusTone === 'green'
+                  ? 'text-[#15803D]'
+                  : node.statusTone === 'red'
+                    ? 'text-[#DC2626]'
+                    : node.statusTone === 'amber'
+                      ? 'text-[#B45309]'
+                      : node.statusTone === 'blue'
+                        ? 'text-[#4A2FC5]'
+                        : 'text-[#5C5C5C]';
+              return (
+                <div
+                  key={node.id}
+                  className="flex flex-col justify-between rounded-[6px] border border-[#E2DFEC] bg-[#FCFBFE] p-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[12px] font-semibold text-[#1F1F1F]">
+                      {node.title}
+                    </span>
+                    <span className="font-mono text-[10.5px] text-[#6B4CE6] tabular-nums">
+                      {node.metrics.latencyMs !== undefined && node.metrics.latencyMs > 0
+                        ? `${node.metrics.latencyMs}ms`
+                        : '—'}
+                    </span>
+                  </div>
+                  <div className="truncate font-mono text-[10.5px] text-[#66617B]">
+                    {node.subtitle}
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between border-t border-[#ECE9F4] pt-1.5 text-[11px]">
+                    <span className="font-mono font-medium text-[#1F1F1F] tabular-nums">
+                      {node.metrics.primaryRateLabel}
+                    </span>
+                    <span className={`font-medium ${toneClass}`}>{node.statusLabel}</span>
+                  </div>
                 </div>
-                <div className="truncate font-mono text-[10.5px] text-[#66617B]">
-                  {node.subtitle}
-                </div>
-                <div className="mt-1.5 flex items-center justify-between border-t border-[#ECE9F4] pt-1.5 text-[11px]">
-                  <span className="font-mono font-medium text-[#1F1F1F] tabular-nums">
-                    {node.inputs.length} in / {node.outputs.length} out
-                  </span>
-                  <span className="text-[#15803D]">{node.statusLabel}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

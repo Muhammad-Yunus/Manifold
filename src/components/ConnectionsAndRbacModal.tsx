@@ -20,6 +20,7 @@ import {
   type StackConnection,
   type StackTechnology,
 } from '../types/pipeline';
+import { TechProductLogo } from './NodeIcon';
 
 export type ManagementTab = 'connections' | 'users' | 'roles' | 'audit';
 
@@ -87,6 +88,7 @@ export const ConnectionsAndRbacModal: React.FC<ConnectionsAndRbacModalProps> = (
   // Connection editor form
   const [editingConnId, setEditingConnId] = useState<string | undefined>(undefined);
   const [connTech, setConnTech] = useState<StackTechnology>('kafka');
+  const [connEnv, setConnEnv] = useState('Production');
   const [connName, setConnName] = useState('');
   const [connHost, setConnHost] = useState('');
   const [connPort, setConnPort] = useState(9092);
@@ -160,6 +162,7 @@ export const ConnectionsAndRbacModal: React.FC<ConnectionsAndRbacModalProps> = (
   const startEditConnection = (c: StackConnection) => {
     setEditingConnId(c.id);
     setConnTech(c.technology);
+    setConnEnv(c.environment || 'Production');
     setConnName(c.name);
     setConnHost(c.host);
     setConnPort(c.port);
@@ -187,7 +190,7 @@ export const ConnectionsAndRbacModal: React.FC<ConnectionsAndRbacModalProps> = (
         id: editingConnId,
         name: connName,
         technology: connTech,
-        environment: 'Production',
+        environment: connEnv,
         host: connHost,
         port: Number(connPort),
         protocol: connProtocol,
@@ -386,10 +389,18 @@ export const ConnectionsAndRbacModal: React.FC<ConnectionsAndRbacModalProps> = (
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="rounded-[4px] bg-[#EDE9FE] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#4A2FC5]">
+                          <span className="flex h-6 w-6 items-center justify-center rounded-[4px] border border-[#E2DFEC] bg-white">
+                            <TechProductLogo technology={conn.technology} size={15} />
+                          </span>
+                          <span className="font-mono text-[10.5px] font-semibold uppercase text-[#4A2FC5]">
                             {conn.technology}
                           </span>
+                          <span className="text-[#CBC6DA]">·</span>
                           <span className="font-semibold text-[#1F1F1F]">{conn.name}</span>
+                          <span className="text-[#CBC6DA]">·</span>
+                          <span className="text-[11px] text-[#5C5C5C]">
+                            {conn.environment}
+                          </span>
                         </div>
                         <div className="mt-1 font-mono text-[11px] text-[#5C5C5C]">
                           {conn.protocol}://{conn.host}:{conn.port} · {conn.databaseOrTopic}
@@ -422,6 +433,9 @@ export const ConnectionsAndRbacModal: React.FC<ConnectionsAndRbacModalProps> = (
                       <span className="text-[11px] text-[#767676]">
                         Auth: {conn.authMethod} {conn.username ? `(${conn.username})` : ''}{' '}
                         {conn.hasSecret ? '· Secret encrypted' : '· No secret set'}
+                        {conn.lastCheckedAt
+                          ? ` · Checked ${conn.lastCheckedAt.slice(0, 19).replace('T', ' ')}`
+                          : ''}
                       </span>
 
                       <div className="flex items-center gap-1.5">
@@ -485,20 +499,35 @@ export const ConnectionsAndRbacModal: React.FC<ConnectionsAndRbacModalProps> = (
                     )}
                   </div>
 
-                  <div>
-                    <label className="mb-1 block font-medium text-[#242424]">Technology</label>
-                    <select
-                      disabled={!canManageConns}
-                      value={connTech}
-                      onChange={(e) => handleTechChange(e.target.value as StackTechnology)}
-                      className="h-8 w-full rounded-[4px] border border-[#D4D0E0] bg-white px-2.5"
-                    >
-                      <option value="kafka">Apache Kafka</option>
-                      <option value="rabbitmq">RabbitMQ AMQP</option>
-                      <option value="spark">Apache Spark Cluster</option>
-                      <option value="elasticsearch">Elasticsearch</option>
-                      <option value="postgresql">PostgreSQL</option>
-                    </select>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="mb-1 block font-medium text-[#242424]">Technology</label>
+                      <select
+                        disabled={!canManageConns}
+                        value={connTech}
+                        onChange={(e) => handleTechChange(e.target.value as StackTechnology)}
+                        className="h-8 w-full rounded-[4px] border border-[#D4D0E0] bg-white px-2"
+                      >
+                        <option value="kafka">Apache Kafka</option>
+                        <option value="rabbitmq">RabbitMQ AMQP</option>
+                        <option value="spark">Apache Spark Cluster</option>
+                        <option value="elasticsearch">Elasticsearch</option>
+                        <option value="postgresql">PostgreSQL</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-medium text-[#242424]">Environment</label>
+                      <select
+                        disabled={!canManageConns}
+                        value={connEnv}
+                        onChange={(e) => setConnEnv(e.target.value)}
+                        className="h-8 w-full rounded-[4px] border border-[#D4D0E0] bg-white px-2"
+                      >
+                        <option value="Production">Production</option>
+                        <option value="Staging">Staging</option>
+                        <option value="Development">Development</option>
+                      </select>
+                    </div>
                   </div>
 
                   <div>
@@ -646,11 +675,18 @@ export const ConnectionsAndRbacModal: React.FC<ConnectionsAndRbacModalProps> = (
                                 value={u.roleId}
                                 onChange={async (e) => {
                                   const nextRoleId = Number(e.target.value);
-                                  const res = await apiClient.updateUser(u.id, { roleId: nextRoleId });
-                                  setUsersList((prev) =>
-                                    prev.map((item) => (item.id === u.id ? res.user : item))
-                                  );
-                                  onNotify(`Assigned role ${res.user.roleName} to ${u.email}.`);
+                                  setErrorBanner(null);
+                                  try {
+                                    const res = await apiClient.updateUser(u.id, { roleId: nextRoleId });
+                                    setUsersList((prev) =>
+                                      prev.map((item) => (item.id === u.id ? res.user : item))
+                                    );
+                                    onNotify(`Assigned role ${res.user.roleName} to ${u.email}.`);
+                                  } catch (err) {
+                                    setErrorBanner(
+                                      err instanceof Error ? err.message : 'Failed to update user role.'
+                                    );
+                                  }
                                 }}
                                 className="h-7 rounded-[4px] border border-[#D4D0E0] bg-white px-2 text-[11.5px]"
                               >
@@ -666,12 +702,22 @@ export const ConnectionsAndRbacModal: React.FC<ConnectionsAndRbacModalProps> = (
                                 type="button"
                                 disabled={!canManageUsers || u.id === currentUser.id}
                                 onClick={async () => {
-                                  const res = await apiClient.updateUser(u.id, {
-                                    isActive: !u.isActive,
-                                  });
-                                  setUsersList((prev) =>
-                                    prev.map((item) => (item.id === u.id ? res.user : item))
-                                  );
+                                  setErrorBanner(null);
+                                  try {
+                                    const res = await apiClient.updateUser(u.id, {
+                                      isActive: !u.isActive,
+                                    });
+                                    setUsersList((prev) =>
+                                      prev.map((item) => (item.id === u.id ? res.user : item))
+                                    );
+                                    onNotify(
+                                      `${res.user.email} is now ${res.user.isActive ? 'Active' : 'Disabled'}.`
+                                    );
+                                  } catch (err) {
+                                    setErrorBanner(
+                                      err instanceof Error ? err.message : 'Failed to update user status.'
+                                    );
+                                  }
                                 }}
                                 className={`rounded-[4px] px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
                                   u.isActive

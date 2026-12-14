@@ -6,6 +6,8 @@ import type {
   ExecutionLogEntry,
   PermissionKey,
   PipelineGraph,
+  PipelineSummary,
+  PipelineTemplateId,
   RoleDefinition,
   StackConnection,
   StackTechnology,
@@ -14,6 +16,7 @@ import type {
 } from '../types/pipeline';
 
 let inMemoryBearerToken: string | null = null;
+let unauthorizedCallback: (() => void) | null = null;
 
 export function setAuthToken(token: string | null) {
   inMemoryBearerToken = token;
@@ -21,6 +24,10 @@ export function setAuthToken(token: string | null) {
 
 export function getAuthToken(): string | null {
   return inMemoryBearerToken;
+}
+
+export function setUnauthorizedHandler(cb: (() => void) | null) {
+  unauthorizedCallback = cb;
 }
 
 export class ApiError extends Error {
@@ -43,6 +50,7 @@ export class ApiError extends Error {
 
 async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
+  headers.set('X-Requested-With', 'XMLHttpRequest');
   if (inMemoryBearerToken) {
     headers.set('Authorization', `Bearer ${inMemoryBearerToken}`);
   }
@@ -50,7 +58,11 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(path, { ...init, headers });
+  const res = await fetch(path, {
+    ...init,
+    credentials: 'include',
+    headers,
+  });
   const rawText = await res.text();
   let data: ({ error?: string; requiresPasscode?: boolean; needsBootstrap?: boolean } & T) | null =
     null;
@@ -67,6 +79,10 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith('/api/auth/')) {
+      inMemoryBearerToken = null;
+      unauthorizedCallback?.();
+    }
     const fallbackSnippet =
       rawText && !rawText.trim().startsWith('<') ? rawText.trim().slice(0, 180) : '';
     const message =
@@ -118,7 +134,32 @@ export const apiClient = {
       body: JSON.stringify(payload),
     }),
 
+  getMe: () => apiRequest<{ user: AuthUser }>('/api/auth/me'),
+
+  logout: () =>
+    apiRequest<{ ok: boolean }>('/api/auth/logout', {
+      method: 'POST',
+    }),
+
   getDbStatus: () => apiRequest<DatabaseEngineStatus>('/api/system/db-status'),
+
+  listPipelines: () => apiRequest<{ pipelines: PipelineSummary[] }>('/api/pipelines'),
+
+  createPipeline: (payload: {
+    name: string;
+    environment: string;
+    cluster: string;
+    template: PipelineTemplateId;
+  }) =>
+    apiRequest<{ pipeline?: PipelineSummary; graph: PipelineGraph }>('/api/pipelines', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deletePipeline: (pipelineId: string) =>
+    apiRequest<{ ok: boolean }>(`/api/pipelines/${encodeURIComponent(pipelineId)}`, {
+      method: 'DELETE',
+    }),
 
   loadPipelineBundle: (pipelineId: string) =>
     apiRequest<{
@@ -184,12 +225,14 @@ export const apiClient = {
       currency: string;
       status: string;
       source: string;
+      sourceNodeId?: string;
     }
   ) =>
     apiRequest<{
       outcome: 'ACCEPTED' | 'QUARANTINED';
       record: StreamRecord | null;
       dlqMessage: DlqMessage | null;
+      graph?: PipelineGraph;
       records: StreamRecord[];
       logs: ExecutionLogEntry[];
       dlqMessages: DlqMessage[];
@@ -202,6 +245,7 @@ export const apiClient = {
   replayDlq: (pipelineId: string, msgId: string) =>
     apiRequest<{
       replayedRecord: StreamRecord;
+      graph?: PipelineGraph;
       records: StreamRecord[];
       logs: ExecutionLogEntry[];
       dlqMessages: DlqMessage[];
@@ -213,6 +257,7 @@ export const apiClient = {
 
   discardDlq: (pipelineId: string, msgId: string) =>
     apiRequest<{
+      graph?: PipelineGraph;
       dlqMessages: DlqMessage[];
       telemetry: TelemetrySnapshot;
     }>(

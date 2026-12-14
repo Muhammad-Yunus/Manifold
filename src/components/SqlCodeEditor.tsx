@@ -30,6 +30,22 @@ const SQL_KEYWORDS = new Set([
   'LEFT',
   'RIGHT',
   'INNER',
+  'OUTER',
+  'CREATE',
+  'TABLE',
+  'PARTITION',
+  'WATERMARK',
+  'INTERVAL',
+  'CASE',
+  'WHEN',
+  'THEN',
+  'ELSE',
+  'END',
+  'DISTINCT',
+  'OVER',
+  'DESC',
+  'ASC',
+  'LIMIT',
   'SUBSCRIBE',
   'TOPIC',
   'WITH',
@@ -46,10 +62,14 @@ const SQL_KEYWORDS = new Set([
   'TO',
   'POST',
   'CONNECT',
+  'BROADCAST',
+  'CONFIG',
   'AND',
   'OR',
   'NOT',
   'NULL',
+  'TRUE',
+  'FALSE',
   'EXCLUDED',
 ]);
 
@@ -60,9 +80,13 @@ const SQL_FUNCTIONS = new Set([
   'MIN',
   'MAX',
   'WINDOW',
+  'TUMBLE',
+  'SLIDE',
+  'DATE_TRUNC',
   'COALESCE',
   'CAST',
   'NOW',
+  'FILTER',
 ]);
 
 interface Token {
@@ -76,7 +100,8 @@ function tokenizeLine(line: string): Token[] {
   const commentPart = commentIdx >= 0 ? line.slice(commentIdx) : '';
 
   const tokens: Token[] = [];
-  const regex = /('[^']*'|"[^"]*"|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b|[(),.=*+\-/;]+|\s+)/g;
+  const regex =
+    /('[^']*'|"[^"]*"|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b|[(),.=*+\-/;]+|\s+)/g;
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(codePart)) !== null) {
@@ -121,39 +146,52 @@ export const SqlCodeEditor: React.FC<SqlCodeEditorProps> = ({
   rows = 6,
 }) => {
   const preRef = useRef<HTMLPreElement>(null);
+  const gutterRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const lines = useMemo(() => value.split('\n'), [value]);
   const tokenizedLines = useMemo(() => lines.map(tokenizeLine), [lines]);
 
   const syncScroll = () => {
-    if (preRef.current && textareaRef.current) {
+    if (!textareaRef.current) return;
+    if (preRef.current) {
       preRef.current.scrollTop = textareaRef.current.scrollTop;
       preRef.current.scrollLeft = textareaRef.current.scrollLeft;
     }
+    if (gutterRef.current) {
+      gutterRef.current.scrollTop = textareaRef.current.scrollTop;
+    }
   };
 
+  const editorHeightPx = Math.max(rows, 5) * 18 + 16;
+
   return (
-    <div className="relative flex overflow-hidden rounded-[4px] border border-[#D4D0E0] bg-[#FCFBFE] focus-within:border-[#6B4CE6] focus-within:bg-white">
+    <div
+      style={{ height: `${editorHeightPx}px` }}
+      className="relative flex overflow-hidden rounded-[4px] border border-[#D4D0E0] bg-[#FCFBFE] focus-within:border-[#6B4CE6] focus-within:bg-white"
+    >
       {/* Line Numbers Gutter */}
       <div
+        ref={gutterRef}
         aria-hidden="true"
-        className="select-none border-r border-[#EAE6F3] bg-[#F5F3FA] px-2 py-2 text-right font-mono text-[11px] leading-[1.55] text-[#8B859E]"
+        className="select-none overflow-hidden border-r border-[#EAE6F3] bg-[#F5F3FA] px-2 py-2 text-right font-mono text-[11px] leading-[18px] text-[#8B859E]"
       >
         {lines.map((_, idx) => (
-          <div key={idx}>{idx + 1}</div>
+          <div key={idx} className="h-[18px]">
+            {idx + 1}
+          </div>
         ))}
       </div>
 
       {/* Synchronized Highlight Layer + Editable Textarea */}
-      <div className="relative min-w-0 flex-1">
+      <div className="relative min-w-0 flex-1 overflow-hidden">
         <pre
           ref={preRef}
           aria-hidden="true"
-          className="pointer-events-none m-0 overflow-hidden whitespace-pre-wrap break-words p-2 font-mono text-[11.5px] leading-[1.55]"
+          className="pointer-events-none m-0 h-full w-full overflow-hidden whitespace-pre p-2 font-mono text-[11.5px] leading-[18px]"
         >
           {tokenizedLines.map((lineTokens, lineIdx) => (
-            <div key={lineIdx} className="min-h-[17.8px]">
+            <div key={lineIdx} className="h-[18px]">
               {lineTokens.length === 0 ? (
                 <span> </span>
               ) : (
@@ -172,11 +210,12 @@ export const SqlCodeEditor: React.FC<SqlCodeEditorProps> = ({
           rows={rows}
           value={value}
           readOnly={readOnly}
+          wrap="off"
           onScroll={syncScroll}
           onChange={(e) => onChange(e.target.value)}
           spellCheck={false}
           aria-label="SQL or expression editor"
-          className="absolute inset-0 h-full w-full resize-none bg-transparent p-2 font-mono text-[11.5px] leading-[1.55] text-transparent caret-[#1F1F1F] selection:bg-[#6B4CE6]/20 focus:outline-none"
+          className="absolute inset-0 h-full w-full resize-none overflow-auto whitespace-pre bg-transparent p-2 font-mono text-[11.5px] leading-[18px] text-transparent caret-[#1F1F1F] selection:bg-[#6B4CE6]/20 focus:outline-none"
         />
       </div>
     </div>

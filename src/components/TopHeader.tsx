@@ -3,6 +3,7 @@ import {
   BarChart2,
   ChevronDown,
   ChevronRight,
+  FolderKanban,
   GitFork,
   LogOut,
   Pause,
@@ -22,12 +23,15 @@ import type {
 } from '../types/pipeline';
 
 interface TopHeaderProps {
+  activeView: 'pipelines' | 'studio';
   breadcrumb: string[];
   version: string;
   cluster: string;
   executionState: PipelineExecutionState;
   telemetry: TelemetrySnapshot;
+  alertThresholdPct: number;
   currentUser: AuthUser;
+  onOpenPipelinesList: () => void;
   onClusterChange: (cluster: string) => void;
   onRunFlow: () => void;
   onPauseFlow: () => void;
@@ -47,12 +51,15 @@ interface TopHeaderProps {
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
+  activeView,
   breadcrumb,
   version,
   cluster,
   executionState,
   telemetry,
+  alertThresholdPct,
   currentUser,
+  onOpenPipelinesList,
   onClusterChange,
   onRunFlow,
   onPauseFlow,
@@ -121,54 +128,84 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             aria-label="Pipeline breadcrumb"
             className="hidden min-w-0 items-center gap-1.5 text-[13px] xl:flex"
           >
-            {breadcrumb.map((segment, index) => {
-              const isLast = index === breadcrumb.length - 1;
-              return (
-                <React.Fragment key={segment}>
-                  {index > 0 && (
-                    <ChevronRight
-                      size={14}
-                      className="shrink-0 text-[#8B859E]"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span
-                    className={
-                      isLast
-                        ? 'truncate font-semibold text-[#1F1F1F]'
-                        : 'whitespace-nowrap text-[#5C5C5C]'
-                    }
-                  >
-                    {segment}
-                  </span>
-                </React.Fragment>
-              );
-            })}
+            {activeView === 'pipelines' ? (
+              <span className="font-semibold text-[#1F1F1F]">Pipelines Directory</span>
+            ) : (
+              breadcrumb.map((segment, index) => {
+                const isLast = index === breadcrumb.length - 1;
+                const isRoot = index === 0;
+                return (
+                  <React.Fragment key={`${segment}-${index}`}>
+                    {index > 0 && (
+                      <ChevronRight
+                        size={14}
+                        className="shrink-0 text-[#8B859E]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {isRoot ? (
+                      <button
+                        type="button"
+                        onClick={onOpenPipelinesList}
+                        className="whitespace-nowrap font-medium text-[#5C5C5C] transition-colors hover:text-[#6B4CE6] hover:underline cursor-pointer"
+                      >
+                        {segment}
+                      </button>
+                    ) : (
+                      <span
+                        className={
+                          isLast
+                            ? 'truncate font-semibold text-[#1F1F1F]'
+                            : 'whitespace-nowrap text-[#5C5C5C]'
+                        }
+                      >
+                        {segment}
+                      </span>
+                    )}
+                  </React.Fragment>
+                );
+              })
+            )}
           </nav>
         </div>
 
-        {/* Right: Cluster Selector, Management Actions, Operator Profile */}
+        {/* Right: Pipelines Directory, Cluster Selector, Management Actions, Operator Profile */}
         <div className="flex shrink-0 items-center gap-1.5">
-          <div className="relative">
-            <select
-              aria-label="Select target cluster"
-              disabled={!canEdit}
-              value={cluster}
-              onChange={(e) => onClusterChange(e.target.value)}
-              className="h-8 appearance-none rounded-[4px] border border-[#D6D2E3] bg-white pr-7 pl-2.5 text-[12px] font-medium text-[#1F1F1F] transition-colors hover:border-[#6B4CE6] focus:border-[#6B4CE6] focus:outline-none"
-            >
-              {CLUSTERS.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              size={13}
-              className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[#5C5C5C]"
-              aria-hidden="true"
-            />
-          </div>
+          <button
+            type="button"
+            onClick={onOpenPipelinesList}
+            className={`flex h-8 items-center gap-1.5 rounded-[4px] px-2.5 text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              activeView === 'pipelines'
+                ? 'bg-[#E7E0FA] text-[#4A2FC5]'
+                : 'text-[#424242] hover:bg-[#EAE5F6] hover:text-[#1F1F1F]'
+            }`}
+          >
+            <FolderKanban size={14} className="text-[#6B4CE6]" />
+            <span>Pipelines</span>
+          </button>
+
+          {activeView === 'studio' && (
+            <div className="relative">
+              <select
+                aria-label="Select target cluster"
+                disabled={!canEdit}
+                value={cluster}
+                onChange={(e) => onClusterChange(e.target.value)}
+                className="h-8 appearance-none rounded-[4px] border border-[#D6D2E3] bg-white pr-7 pl-2.5 text-[12px] font-medium text-[#1F1F1F] transition-colors hover:border-[#6B4CE6] focus:border-[#6B4CE6] focus:outline-none"
+              >
+                {CLUSTERS.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={13}
+                className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[#5C5C5C]"
+                aria-hidden="true"
+              />
+            </div>
+          )}
 
           <button
             type="button"
@@ -249,8 +286,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         </div>
       </div>
 
-      {/* Sub-bar: Live Status, DB-Backed Summary & Execution Actions */}
-      <div className="flex min-h-[42px] flex-wrap items-center justify-between gap-3 bg-white px-4 py-1.5">
+      {/* Sub-bar: Live Status, DB-Backed Summary & Execution Actions (Studio view only) */}
+      {activeView === 'studio' && (
+        <div className="flex min-h-[42px] flex-wrap items-center justify-between gap-3 bg-white px-4 py-1.5">
         <div className="flex flex-wrap items-center gap-4 text-[12px]">
           <div
             className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-0.5 font-semibold tracking-wide ${
@@ -295,11 +333,21 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <button
               type="button"
               onClick={() => onOpenModal('dlq')}
-              className="whitespace-nowrap text-left transition-colors hover:text-[#DC2626] cursor-pointer"
-              title="Open DLQ Manager"
+              className={`whitespace-nowrap text-left transition-colors hover:text-[#DC2626] cursor-pointer ${
+                telemetry.dlqRatePerSec > 0 && telemetry.dlqAlertPercent >= alertThresholdPct
+                  ? 'text-[#DC2626]'
+                  : ''
+              }`}
+              title={`Open DLQ Manager (Alert threshold: ${alertThresholdPct}%)`}
             >
               DLQ Quarantine:{' '}
-              <strong className="font-semibold text-[#1F1F1F] tabular-nums">
+              <strong
+                className={`font-semibold tabular-nums ${
+                  telemetry.dlqRatePerSec > 0 && telemetry.dlqAlertPercent >= alertThresholdPct
+                    ? 'text-[#DC2626]'
+                    : 'text-[#1F1F1F]'
+                }`}
+              >
                 {telemetry.dlqRatePerSec} ({telemetry.dlqAlertPercent.toFixed(1)}%)
               </strong>
             </button>
@@ -371,7 +419,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             </button>
           )}
         </div>
-      </div>
+        </div>
+      )}
     </header>
   );
 };
