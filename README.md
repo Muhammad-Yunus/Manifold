@@ -14,19 +14,52 @@
 
 <br />
 
-<img src="./docs/manifold-studio-preview.png" alt="Manifold Unified Streaming Studio Preview" width="100%" />
+<img src="./docs/studio-canvas.png" alt="Manifold Unified Streaming Studio Canvas" width="100%" />
 
 </div>
+
+<br />
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/pipelines-directory.png" alt="Streaming Pipelines by Environment" width="100%" /><br />
+      <sub><strong>Pipelines Directory</strong> — Categorized by Production, Staging &amp; Development</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/stack-connections.png" alt="Stack Connections Manager" width="100%" /><br />
+      <sub><strong>Stack Connections</strong> — Kafka, RabbitMQ, Spark, Elasticsearch &amp; PostgreSQL</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/schema-registry.png" alt="Schema Registry" width="100%" /><br />
+      <sub><strong>Schema Registry</strong> — Node-level Avro / Arrow field contracts</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/metrics-telemetry.png" alt="Metrics and Telemetry" width="100%" /><br />
+      <sub><strong>Metrics &amp; Telemetry</strong> — Connector RTT probes, topology &amp; execution logs</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="./docs/rbac-audit.png" alt="RBAC, Users and Security Audit" width="50%" /><br />
+      <sub><strong>RBAC, Users &amp; Security Audit</strong> — Granular 14-permission matrix &amp; audit trail</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## Key Capabilities
 
 - **Multi-Port Typed DAG Canvas**: Drag, drop, zoom via mouse scroll wheel, and connect nodes across explicit typed ports (`RAW_EVENTS`, `VALIDATED_RECORDS`, `AGGREGATED_METRICS`, `DLQ_ERRORS`, `CONFIG_STREAM`, `CDC_CHANGELOG`) with live DOM port-pin measurement and cycle/type validation.
-- **Real Infrastructure Connector Manager**: Configure and run real connectivity probes (TCP socket checks for **Kafka** & **RabbitMQ**, REST health probes for **Spark** & **Elasticsearch**, and `SELECT 1` TLS handshakes for **PostgreSQL**) with AES-256-GCM secret encryption and SSRF host filtering.
-- **SQL & Expression Inspector**: Built-in line-numbered SQL syntax highlighting editor paired with schema contracts, per-node metrics, and cluster targets.
-- **Schema Enforcement & DLQ Replay**: Ingest order events through the pipeline DAG, inspect live records and execution logs, quarantine malformed payloads in the Dead Letter Queue, and replay repaired events.
-- **Authentication & Granular RBAC**: First-run Super Admin bootstrap (`scrypt` password hashing, HMAC-SHA256 Bearer sessions), custom role creation, 14-permission access matrix, and persistent audit logs backed by PostgreSQL + Drizzle ORM.
+- **Rich Streaming, Custom Function & Backpressure Palette**: Includes product-branded connectors for **Kafka**, **RabbitMQ**, **Apache Spark / PySpark**, **PostgreSQL**, and **Elasticsearch**, a Node-RED style **Custom Script / Function** bridge block, flow-control nodes (**Backpressure Buffer / Spill**, **Token Bucket Rate Limiter**, **Micro-Batch Coalescer**, **Circuit Breaker**), and **ETL / DB-to-DB** mappers.
+- **Environment-Grouped Pipelines Directory**: Organize, search, create from starter templates (including DB-to-DB CDC Sync with Backpressure), and switch seamlessly across `Production`, `Staging`, and `Development` pipelines.
+- **Real Infrastructure Connector Manager**: Configure and run real connectivity probes (`kafkajs` metadata probes, `amqplib` handshakes, Spark/Elasticsearch HTTP probes, and PostgreSQL `SELECT 1` TLS checks) with AES-256-GCM secret encryption and SSRF host filtering.
+- **Expandable SQL & Script Inspector**: Syntax-highlighted editor with line numbers, Tab indentation, and an expandable full-screen script editor alongside schema contracts, metrics, and cluster allocation controls.
+- **Schema Enforcement & DLQ Replay**: Route ingested events through the live pipeline DAG, inspect persisted records and execution logs, quarantine malformed payloads in the Dead Letter Queue, and replay repaired events.
+- **Authentication & Granular RBAC**: First-run Super Admin bootstrap (`scrypt` password hashing, HMAC-SHA256 HttpOnly cookie & Bearer sessions), custom role creation, 14-permission access matrix, and persistent audit logs backed by PostgreSQL + Drizzle ORM.
 
 ---
 
@@ -35,32 +68,41 @@
 ```text
 manifold-streaming-studio/
 ├── docs/
-│   └── manifold-studio-preview.png     # Studio UI screenshot for repository docs
+│   ├── studio-canvas.png               # Main Pipeline Studio DAG & Inspector screenshot
+│   ├── pipelines-directory.png         # Environment-grouped Pipelines Directory screenshot
+│   ├── stack-connections.png           # Stack Connections management screenshot
+│   ├── schema-registry.png             # Schema Registry contracts screenshot
+│   ├── metrics-telemetry.png           # Metrics & Telemetry overview screenshot
+│   └── rbac-audit.png                  # Granular RBAC & Security Audit screenshot
 ├── src/
 │   ├── components/
 │   │   ├── AuthGate.tsx                # First-run Super Admin bootstrap & sign-in gate
 │   │   ├── BottomTelemetryDock.tsx     # Live Data Inspector, Event Ingest, Logs, Metrics & DLQ
-│   │   ├── ConnectionsAndRbacModal.tsx # Stack Connectors manager, Users, Roles & Audit modal
-│   │   ├── LeftRailAndPalette.tsx      # Navigation rail & searchable streaming component palette
-│   │   ├── NodeIcon.tsx                # Semantic node & technology icon renderer
+│   │   ├── ConnectionsPage.tsx         # Dedicated Stack Connectors management & live probes
+│   │   ├── GovernanceRbacPage.tsx      # Dedicated Users, Granular Roles & Security Audit page
+│   │   ├── LeftRailAndPalette.tsx      # Side navigation rail & searchable component palette
+│   │   ├── MetricsPage.tsx             # Dedicated Metrics, Connector RTT & Topology overview
+│   │   ├── NodeIcon.tsx                # Product brand logos (Kafka/RMQ/Spark/PG/ES) & node icons
 │   │   ├── PipelineCanvas.tsx          # Interactive wheel-zoom DAG canvas & typed wire routing
-│   │   ├── RightInspectorPanel.tsx     # Node configuration, schema contract & cluster panel
-│   │   ├── SqlCodeEditor.tsx           # XSS-safe SQL syntax highlighter & synced editor
-│   │   ├── StudioModals.tsx            # Cluster Metrics, Schema Registry & Studio Settings modals
-│   │   └── TopHeader.tsx               # Command bar, pipeline state controls & cluster selector
+│   │   ├── PipelinesDirectoryView.tsx  # Dedicated Pipelines directory grouped by environment
+│   │   ├── RightInspectorPanel.tsx     # Node config, expandable SQL/Script editor & schema panel
+│   │   ├── SchemaRegistryPage.tsx      # Dedicated Schema Registry contracts explorer
+│   │   ├── SqlCodeEditor.tsx           # XSS-safe SQL/PySpark/JS syntax highlighter & editor
+│   │   ├── StudioModals.tsx            # Studio Preferences, DB Status & Shortcuts modals
+│   │   └── TopHeader.tsx               # Breadcrumb bar, cluster target & execution controls
 │   ├── data/
-│   │   └── initialPipeline.ts          # Default E-Commerce Order Flow DAG & node templates
+│   │   └── initialPipeline.ts          # Starter pipelines, palette catalog & typed DAG builder
 │   ├── db/
 │   │   ├── drizzle.config.ts           # Drizzle Kit migration/push config
 │   │   ├── index.ts                    # PostgreSQL Pool & Drizzle ORM client initialization
 │   │   ├── repository.ts               # Data access layer, schema auto-bootstrap & fallback store
 │   │   └── schema.ts                   # Drizzle PostgreSQL schema (manifold_* isolated tables)
 │   ├── server/
-│   │   ├── auth.ts                     # scrypt hashing, AES-256-GCM secrets & HMAC Bearer auth
-│   │   ├── connectors.ts               # Real Kafka/RMQ/Spark/ES/PG probes with SSRF protection
-│   │   └── pipelineEngine.ts           # DAG validator, schema evaluator & DB-backed telemetry
+│   │   ├── auth.ts                     # scrypt hashing, AES-256-GCM secrets & HMAC sessions
+│   │   ├── connectors.ts               # Real Kafka/RMQ/Spark/ES/PG probes, sinks & SSRF guard
+│   │   └── pipelineEngine.ts           # DAG validator, traversal, schema evaluator & telemetry
 │   ├── services/
-│   │   └── apiClient.ts                # Typed frontend REST client with in-memory Bearer token
+│   │   └── apiClient.ts                # Typed frontend REST client (cookie + Bearer fallback)
 │   ├── types/
 │   │   └── pipeline.ts                 # Shared TypeScript models, typed ports & RBAC permissions
 │   ├── App.tsx                         # Main studio state orchestration & workspace shell
@@ -87,7 +129,7 @@ flowchart LR
     Canvas["PipelineCanvas<br/>(Typed Multi-Port DAG & Wheel Zoom)"]
     Inspector["RightInspector & SqlCodeEditor<br/>(Syntax Highlighting & Schema)"]
     Dock["BottomTelemetryDock<br/>(Ingest, Logs, Metrics & DLQ)"]
-    AdminModal["Connections & RBAC Modal"]
+    Pages["Dedicated Pages<br/>(Pipelines, Connections, Schemas, Metrics, RBAC)"]
   end
 
   subgraph Server["Express Full-Stack Server (server.ts :3000)"]
@@ -256,5 +298,5 @@ CMD ["npm", "start"]
 
 1. Open `/api/health` and verify `dbStatus.engine` reports `"postgresql"` and `"connected": true`.
 2. Open the app UI and complete the **First-Run Super Admin** setup (entering `ADMIN_BOOTSTRAP_PASSCODE` if configured).
-3. Navigate to **Connections** in the top bar to bind your Kafka, RabbitMQ, Spark, Elasticsearch, and PostgreSQL endpoints and run live connectivity probes.
-4. Navigate to **RBAC** to provision operator/auditor accounts with least-privilege roles.
+3. Navigate to **Stack Connections** in the left navigation rail to bind your Kafka, RabbitMQ, Spark, Elasticsearch, and PostgreSQL endpoints and run live connectivity probes.
+4. Navigate to **RBAC & Audit** in the left navigation rail to provision operator/auditor accounts with least-privilege roles.
